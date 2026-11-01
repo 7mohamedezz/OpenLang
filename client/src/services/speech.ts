@@ -6,10 +6,40 @@ export class SpeechService {
   private synth: SpeechSynthesis | null = typeof window !== 'undefined' ? window.speechSynthesis : null;
   public speed: number = 1.0;
   public pitch: number = 1.0;
-  public accent: 'US' | 'UK' | 'AU' | 'CA' | 'IN' = 'US';
+  public languageCode: string = 'en';
+  public variant: string = 'en-US';
   public preferredVoiceName: string = '';
   public soundEffectsEnabled: boolean = true;
+  public autoPlay: boolean = true;
   private audioCtx: AudioContext | null = null;
+
+  public applySettings(settings: {
+    voiceSpeed?: number;
+    voicePitch?: number;
+    voiceVariant?: string;
+    preferredVoiceName?: string;
+    soundEffects?: boolean;
+    autoPlayVoice?: boolean;
+  }): void {
+    this.speed = settings.voiceSpeed || 1.0;
+    this.pitch = settings.voicePitch || 1.0;
+    this.preferredVoiceName = settings.preferredVoiceName || '';
+    this.soundEffectsEnabled = settings.soundEffects !== false;
+    this.autoPlay = settings.autoPlayVoice !== false;
+    if (settings.voiceVariant) this.setVariant(settings.voiceVariant);
+  }
+
+  // A course language plus one of its variants, e.g. ('en', 'en-GB') or ('es', 'es-MX').
+  public setLanguage(languageCode: string, variant?: string): void {
+    this.languageCode = languageCode;
+    this.setVariant(variant || languageCode);
+  }
+
+  public setVariant(variant: string): void {
+    this.variant = variant;
+    this.languageCode = variant.split('-')[0];
+    if (this.recognition) this.recognition.lang = variant;
+  }
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -18,7 +48,7 @@ export class SpeechService {
         this.recognition = new SpeechRecognition();
         this.recognition.continuous = false;
         this.recognition.interimResults = false;
-        this.recognition.lang = 'en-US';
+        this.recognition.lang = this.variant;
       }
     }
   }
@@ -29,7 +59,9 @@ export class SpeechService {
 
   public getAvailableVoices(): SpeechSynthesisVoice[] {
     if (!this.synth) return [];
-    return this.synth.getVoices().filter(v => v.lang.startsWith('en'));
+    return this.synth.getVoices().filter(voice =>
+      voice.lang.toLowerCase().startsWith(this.languageCode.toLowerCase())
+    );
   }
 
   public startListening(
@@ -46,12 +78,7 @@ export class SpeechService {
       this.stopListening();
     }
 
-    // Set accent language code
-    if (this.accent === 'UK') this.recognition.lang = 'en-GB';
-    else if (this.accent === 'AU') this.recognition.lang = 'en-AU';
-    else if (this.accent === 'CA') this.recognition.lang = 'en-CA';
-    else if (this.accent === 'IN') this.recognition.lang = 'en-IN';
-    else this.recognition.lang = 'en-US';
+    this.recognition.lang = this.variant;
 
     this.recognition.onstart = () => {
       this.isListening = true;
@@ -106,6 +133,7 @@ export class SpeechService {
     const utterance = new SpeechSynthesisUtterance(cleanText);
     utterance.rate = this.speed;
     utterance.pitch = this.pitch;
+    utterance.lang = this.variant;
 
     const voices = this.synth.getVoices();
     
@@ -117,15 +145,10 @@ export class SpeechService {
       }
     }
 
-    // Priority 2: Accent match
+    // Priority 2: Exact variant, then any voice in the course language
     if (!utterance.voice) {
-      let targetLang = 'en-US';
-      if (this.accent === 'UK') targetLang = 'en-GB';
-      else if (this.accent === 'AU') targetLang = 'en-AU';
-      else if (this.accent === 'CA') targetLang = 'en-CA';
-      else if (this.accent === 'IN') targetLang = 'en-IN';
-
-      const voice = voices.find(v => v.lang.startsWith(targetLang)) || voices.find(v => v.lang.includes('en'));
+      const voice = voices.find(v => v.lang.toLowerCase() === this.variant.toLowerCase())
+        || voices.find(v => v.lang.toLowerCase().startsWith(this.languageCode.toLowerCase()));
       if (voice) {
         utterance.voice = voice;
       }
@@ -150,6 +173,11 @@ export class SpeechService {
     if (this.synth) {
       this.synth.cancel();
     }
+  }
+
+  // Automatic playback for tutor replies; the manual "Listen" buttons still use speak().
+  public speakAuto(text: string, onStart?: () => void, onEnd?: () => void): void {
+    if (this.autoPlay) this.speak(text, onStart, onEnd);
   }
 
   // Synthesize clean UI sounds using Web Audio API

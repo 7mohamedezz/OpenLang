@@ -1,16 +1,11 @@
 import React, { useState } from 'react';
 import { 
-  ShieldAlert, 
   ArrowLeft, 
   Send, 
   Mic, 
   MicOff, 
   Volume2, 
-  Award, 
-  Flame, 
-  Scale, 
-  Check, 
-  ChevronRight 
+  Scale 
 } from 'lucide-react';
 import { IDebateTopic, IChatMessage, CEFR } from '../types';
 import { sendChatMessage } from '../services/api';
@@ -48,7 +43,7 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
       timestamp: new Date()
     };
     setMessages([initMsg]);
-    speechService.speak(topic.initialAIOpponentMessage);
+    speechService.speakAuto(topic.initialAIOpponentMessage);
   };
 
   const handleSend = async (textToSend?: string) => {
@@ -70,7 +65,7 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
     try {
       const response = await sendChatMessage({
         message: text,
-        history: newHistory.map(m => ({ role: m.role, content: m.content })),
+        history: messages.slice(-6).map(m => ({ role: m.role, content: m.content })),
         mode: 'debates',
         contextId: activeDebate.id
       });
@@ -86,7 +81,7 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
       };
 
       setMessages(prev => [...prev, assistantMsg]);
-      speechService.speak(response.reply);
+      speechService.speakAuto(response.reply);
       setRound(prev => prev + 1);
 
       if (onRefreshProgress) onRefreshProgress();
@@ -99,85 +94,58 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
 
   if (activeDebate) {
     return (
-      <div style={{ maxWidth: 1100, margin: '0 auto', padding: '24px 16px', display: 'flex', flexDirection: 'column', height: 'calc(100vh - 100px)' }}>
-        {/* Debate Header */}
-        <div className="glass-panel" style={{ padding: '16px 20px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <button onClick={() => setActiveDebate(null)} className="btn-secondary" style={{ padding: '8px' }}>
-              <ArrowLeft size={18} />
-            </button>
-            <Scale size={24} color="#8b5cf6" />
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <h3 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#ffffff' }}>
-                  {activeDebate.title}
-                </h3>
-                <span className="badge-level" style={{ background: 'rgba(139, 92, 246, 0.2)', color: '#c4b5fd' }}>
-                  Round {round}
-                </span>
-              </div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                Your Stance: <strong style={{ color: userStance === 'pro' ? '#4ade80' : '#f87171' }}>{userStance.toUpperCase()}</strong> • AI Opponent: <strong style={{ color: userStance === 'pro' ? '#f87171' : '#4ade80' }}>{userStance === 'pro' ? 'CON' : 'PRO'}</strong>
-              </div>
+      <div className="page page--narrow" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 118px)', paddingBottom: 24 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, paddingBottom: 14, borderBottom: '1px solid var(--ink)' }}>
+          <button onClick={() => setActiveDebate(null)} className="btn-secondary" style={{ padding: '6px' }} aria-label="Back to debates">
+            <ArrowLeft size={16} />
+          </button>
+          <div style={{ flex: 1 }}>
+            <div className="kicker" style={{ marginBottom: 3 }}>
+              {activeDebate.category} · round {round}
             </div>
-          </div>
-
-          {/* Argument Score Card */}
-          <div style={{ display: 'flex', gap: 12 }}>
-            <div style={{ background: 'rgba(15, 23, 42, 0.8)', padding: '6px 12px', borderRadius: 8, border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
-              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Logic</div>
-              <div style={{ fontSize: '1rem', fontWeight: 700, color: '#38bdf8' }}>92%</div>
-            </div>
-            <div style={{ background: 'rgba(15, 23, 42, 0.8)', padding: '6px 12px', borderRadius: 8, border: '1px solid var(--border-subtle)', textAlign: 'center' }}>
-              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Vocab</div>
-              <div style={{ fontSize: '1rem', fontWeight: 700, color: '#c084fc' }}>88%</div>
-            </div>
+            <h1 style={{ fontSize: '1.35rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 9 }}>
+              <Scale size={18} color="var(--accent)" />
+              {activeDebate.title}
+            </h1>
+            <p style={{ fontSize: '0.84rem', color: 'var(--ink-2)', marginTop: 4 }}>
+              You argue <strong style={{ color: userStance === 'pro' ? 'var(--green)' : 'var(--accent-ink)' }}>{userStance === 'pro' ? 'for' : 'against'}</strong> the motion. The opponent takes the other side.
+            </p>
           </div>
         </div>
 
-        {/* Debate Message Log */}
-        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16, padding: '8px' }}>
+        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 22, padding: '20px 2px' }}>
           {messages.map((m, idx) => {
             const isUser = m.role === 'user';
             return (
-              <div key={m.id} style={{ alignSelf: isUser ? 'flex-end' : 'flex-start', maxWidth: '80%' }}>
+              <div key={m.id} style={{ alignSelf: isUser ? 'flex-end' : 'flex-start', maxWidth: '84%' }}>
                 <div style={{
-                  background: isUser ? 'linear-gradient(135deg, #4f46e5, #4338ca)' : 'rgba(30, 41, 59, 0.85)',
-                  border: isUser ? '1px solid rgba(255, 255, 255, 0.15)' : '1px solid var(--border-subtle)',
-                  borderRadius: isUser ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
-                  padding: '14px 18px',
-                  color: '#ffffff',
-                  fontSize: '0.95rem',
-                  lineHeight: 1.6
+                  background: isUser ? 'var(--paper-2)' : 'transparent',
+                  borderRight: isUser ? '2px solid var(--ink)' : 0,
+                  borderLeft: isUser ? 0 : '2px solid var(--rule-strong)',
+                  padding: isUser ? '10px 14px' : '0 0 0 14px'
                 }}>
-                  {!isUser && (
-                    <button
-                      onClick={() => speechService.speak(m.content)}
-                      style={{ background: 'transparent', border: 'none', color: '#94a3b8', float: 'right', cursor: 'pointer', marginLeft: 8 }}
-                    >
-                      <Volume2 size={16} />
-                    </button>
-                  )}
-                  {m.content}
+                  <div className="mono" style={{ fontSize: '0.64rem', marginBottom: 3, textAlign: isUser ? 'right' : 'left' }}>
+                    {isUser ? 'You' : 'Opponent'}
+                  </div>
+                  <div style={{ fontFamily: isUser ? 'var(--font-sans)' : 'var(--font-display)', fontSize: isUser ? '0.96rem' : '1.02rem', lineHeight: 1.65 }}>
+                    {!isUser && (
+                      <button
+                        onClick={() => speechService.speak(m.content)}
+                        style={{ background: 'transparent', border: 'none', color: 'var(--ink-3)', float: 'right', cursor: 'pointer', marginLeft: 8, padding: 2 }}
+                        aria-label="Listen"
+                      >
+                        <Volume2 size={14} />
+                      </button>
+                    )}
+                    {m.content}
+                  </div>
                 </div>
 
                 {idx === messages.length - 1 && m.suggestedStarters && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
                     {m.suggestedStarters.map((s, sIdx) => (
-                      <button
-                        key={sIdx}
-                        onClick={() => handleSend(s)}
-                        style={{
-                          background: 'rgba(139, 92, 246, 0.15)',
-                          border: '1px solid rgba(139, 92, 246, 0.3)',
-                          borderRadius: 10,
-                          padding: '5px 10px',
-                          color: '#ddd6fe',
-                          fontSize: '0.8rem',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <Scale size={14} /> {s}
+                      <button key={sIdx} onClick={() => handleSend(s)} className="chip" style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: '0.85rem', textAlign: 'left' }}>
+                        {s}
                       </button>
                     ))}
                   </div>
@@ -185,13 +153,10 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
               </div>
             );
           })}
-          {isLoading && (
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>AI Opponent is preparing counter-argument...</div>
-          )}
+          {isLoading && <div className="mono">The opponent is preparing a reply…</div>}
         </div>
 
-        {/* Input Bar */}
-        <div className="glass-panel" style={{ padding: '12px 16px', marginTop: 12, display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div style={{ borderTop: '1px solid var(--ink)', paddingTop: 14, display: 'flex', gap: 10, alignItems: 'center' }}>
           <button
             onClick={() => {
               if (isListening) {
@@ -209,19 +174,15 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
             }}
             className={isListening ? 'pulse-listening' : ''}
             style={{
-              width: 44,
-              height: 44,
-              borderRadius: '50%',
-              background: isListening ? '#ef4444' : '#8b5cf6',
-              border: 'none',
-              color: '#ffffff',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
+              width: 42, height: 42, borderRadius: 0,
+              background: isListening ? 'var(--accent)' : 'transparent',
+              border: '1px solid ' + (isListening ? 'var(--accent)' : 'var(--rule-strong)'),
+              color: isListening ? '#fff' : 'var(--ink)',
+              cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center'
             }}
+            aria-label={isListening ? 'Stop listening' : 'Speak'}
           >
-            {isListening ? <MicOff size={20} /> : <Mic size={20} />}
+            {isListening ? <MicOff size={18} /> : <Mic size={18} />}
           </button>
 
           <input
@@ -229,25 +190,13 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
             value={inputValue}
             onChange={e => setInputValue(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && handleSend()}
-            placeholder="Present your counter-argument with evidence..."
-            style={{
-              flex: 1,
-              background: 'var(--bg-input)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: 10,
-              padding: '12px 16px',
-              color: '#ffffff',
-              outline: 'none'
-            }}
+            placeholder="Make your argument…"
+            aria-label="Your argument"
+            style={{ flex: 1, padding: '11px 14px' }}
           />
 
-          <button
-            onClick={() => handleSend()}
-            disabled={!inputValue.trim() || isLoading}
-            className="btn-primary"
-            style={{ height: 44, padding: '0 18px', background: 'linear-gradient(135deg, #8b5cf6, #6d28d9)' }}
-          >
-            <Send size={18} />
+          <button onClick={() => handleSend()} disabled={!inputValue.trim() || isLoading} className="btn-primary" style={{ height: 42, padding: '0 18px' }} aria-label="Send">
+            <Send size={16} />
           </button>
         </div>
       </div>
@@ -255,57 +204,44 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
   }
 
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto', padding: '32px 20px' }}>
-      <div style={{ marginBottom: 28 }}>
-        <h1 style={{ fontSize: '2rem', fontWeight: 800, color: '#ffffff', marginBottom: 8 }}>
-          Oxford-Style AI Debates Arena
-        </h1>
-        <p style={{ color: 'var(--text-secondary)' }}>
-          Hone advanced argumentation, evidence presentation, and persuasive rhetoric by challenging an AI debater.
+    <div className="page">
+      <div className="page-head">
+        <div className="kicker">Debates</div>
+        <h1 className="page-title">Take a side</h1>
+        <p className="page-lede">
+          Pick a motion, choose a side, and defend it against an opponent who will push back. Best for B1 and above.
         </p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 20 }}>
+      <div style={{ borderTop: '1px solid var(--rule)' }}>
         {debates.map(d => (
-          <div key={d.id} className="glass-panel" style={{ padding: '24px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+          <article key={d.id} style={{ padding: '24px 0', borderBottom: '1px solid var(--rule)', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 300px', gap: 28 }}>
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <span className="badge-level" style={{ backgroundColor: 'rgba(139, 92, 246, 0.15)', color: '#c4b5fd' }}>
-                  {d.category}
-                </span>
-                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{d.level}</span>
-              </div>
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#ffffff', marginBottom: 14 }}>
+              <div className="mono" style={{ marginBottom: 6 }}>{d.category} · {d.level}</div>
+              <h2 style={{ fontSize: '1.32rem', fontWeight: 600, marginBottom: 12, maxWidth: '26ch' }}>
                 {d.title}
-              </h3>
-
-              <div style={{ background: 'rgba(15, 23, 42, 0.7)', padding: '12px', borderRadius: 10, border: '1px solid var(--border-subtle)', marginBottom: 16 }}>
-                <div style={{ fontSize: '0.8rem', color: '#4ade80', marginBottom: 6 }}>
-                  <strong>PRO:</strong> {d.proStance}
+              </h2>
+              <div style={{ display: 'grid', gap: 4, fontSize: '0.86rem' }}>
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <span className="mono" style={{ color: 'var(--green)', width: 40, flexShrink: 0 }}>For</span>
+                  <span style={{ color: 'var(--ink-2)' }}>{d.proStance}</span>
                 </div>
-                <div style={{ fontSize: '0.8rem', color: '#f87171' }}>
-                  <strong>CON:</strong> {d.conStance}
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <span className="mono" style={{ color: 'var(--accent-ink)', width: 40, flexShrink: 0 }}>Against</span>
+                  <span style={{ color: 'var(--ink-2)' }}>{d.conStance}</span>
                 </div>
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
-              <button
-                onClick={() => startDebate(d, 'pro')}
-                className="btn-primary"
-                style={{ flex: 1, background: 'linear-gradient(135deg, #10b981, #059669)', fontSize: '0.88rem' }}
-              >
-                Defend PRO
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignSelf: 'center' }}>
+              <button onClick={() => startDebate(d, 'pro')} className="btn-secondary">
+                Argue for the motion
               </button>
-              <button
-                onClick={() => startDebate(d, 'con')}
-                className="btn-primary"
-                style={{ flex: 1, background: 'linear-gradient(135deg, #ef4444, #b91c1c)', fontSize: '0.88rem' }}
-              >
-                Defend CON
+              <button onClick={() => startDebate(d, 'con')} className="btn-secondary">
+                Argue against it
               </button>
             </div>
-          </div>
+          </article>
         ))}
       </div>
     </div>

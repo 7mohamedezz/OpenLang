@@ -1,60 +1,11 @@
-export interface IRoleplayScenario {
-  id: string;
-  title: string;
-  icon: string;
-  category: 'Everyday' | 'Travel' | 'Professional' | 'Social' | 'Emergency';
-  difficulty: 'A1-A2' | 'A2-B1' | 'B1-B2' | 'B2-C1' | 'C1-C2';
-  description: string;
-  partnerRole: string;
-  userRole: string;
-  initialMessage: string;
-  goals: string[];
-}
-
-export interface ICharacter {
-  id: string;
-  name: string;
-  avatar: string;
-  tagline: string;
-  era: string;
-  personality: string;
-  speakingStyle: string;
-  initialMessage: string;
-  suggestedTopics: string[];
-}
-
-export interface IDebateTopic {
-  id: string;
-  title: string;
-  category: 'Technology' | 'Society' | 'Environment' | 'Work & Life' | 'Philosophy';
-  level: 'Intermediate (B1-B2)' | 'Advanced (C1-C2)';
-  proStance: string;
-  conStance: string;
-  initialAIOpponentMessage: string;
-  suggestedPoints: string[];
-}
-
-export interface ICallContact {
-  id: string;
-  name: string;
-  role: string;
-  companyOrContext: string;
-  avatar: string;
-  phoneStatus: string;
-  scenario: string;
-  initialCallMessage: string;
-}
-
-export interface ISentenceExercise {
-  id: string;
-  level: 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
-  type: 'jumble' | 'cloze' | 'correction';
-  question: string;
-  jumbledWords?: string[];
-  options?: string[];
-  correctAnswer: string;
-  explanation: string;
-}
+import {
+  ICharacter,
+  ICallContact,
+  IDebateTopic,
+  IRoleplayScenario,
+  ISentenceExercise,
+  LearningModes
+} from '../types';
 
 export const ROLEPLAY_SCENARIOS: IRoleplayScenario[] = [
   {
@@ -152,6 +103,42 @@ export const ROLEPLAY_SCENARIOS: IRoleplayScenario[] = [
       'Propose alternative perks if the base budget is capped (equity grant, flexible WFH, sign-on bonus)',
       'Close the discussion with mutual enthusiasm and high professionalism'
     ]
+  },
+  {
+    id: 'train-ticket-office',
+    title: 'Train Station Ticket Office',
+    icon: 'TrainFront',
+    category: 'Travel',
+    difficulty: 'A1-A2',
+    description: 'Buy a train ticket, ask about platforms, and handle a change to your travel plan.',
+    partnerRole: 'Nina, the Ticket Clerk',
+    userRole: 'A traveller catching a train',
+    initialMessage: 'Good morning. Where are you travelling today?',
+    goals: ['Ask for a single or return ticket', 'Confirm the departure time and platform', 'Ask what to do if you miss the train']
+  },
+  {
+    id: 'neighbourhood-volunteer',
+    title: 'Community Centre Volunteer Desk',
+    icon: 'HeartHandshake',
+    category: 'Social',
+    difficulty: 'A2-B1',
+    description: 'Ask about a local volunteering project and explain which tasks you can help with.',
+    partnerRole: 'Maya, the Volunteer Coordinator',
+    userRole: 'A new volunteer',
+    initialMessage: 'Welcome! Are you looking for a regular volunteering role or a one-day project?',
+    goals: ['Explain your availability', 'Ask what training is provided', 'Choose a task that matches your interests']
+  },
+  {
+    id: 'product-launch-crisis',
+    title: 'Product Launch Crisis Meeting',
+    icon: 'TriangleAlert',
+    category: 'Professional',
+    difficulty: 'B2-C1',
+    description: 'Lead a calm meeting after a serious launch problem and agree on a recovery plan.',
+    partnerRole: 'Jordan, the Operations Director',
+    userRole: 'Incident Lead',
+    initialMessage: 'We have two hours before customers notice the issue. What is our first priority?',
+    goals: ['Summarise the facts without blaming anyone', 'Assign immediate responsibilities', 'Explain the customer communication plan']
   }
 ];
 
@@ -210,6 +197,39 @@ export const CHARACTERS: ICharacter[] = [
     speakingStyle: 'Articulate, supportive, patient, explains the "why" behind English prepositions, tenses, and idioms.',
     initialMessage: 'Welcome to your private masterclass! I am thrilled to work with you. Whether you want to polish your pronunciation or master complex phrasal verbs, I am here to help you shine. What shall we tackle today?',
     suggestedTopics: ['Master tricky English idioms and phrasal verbs', 'Fix my common preposition mistakes', 'Level up my professional vocabulary from B2 to C1']
+  },
+  {
+    id: 'ada-lovelace',
+    name: 'Ada Lovelace',
+    avatar: 'Cpu',
+    tagline: 'Mathematician and Visionary Programmer',
+    era: 'Industrial Britain (1815–1852)',
+    personality: 'Imaginative, precise, intellectually playful, and fascinated by the creative possibilities of mathematics.',
+    speakingStyle: 'Elegant but analytical, uses careful analogies and invites the learner to reason step by step.',
+    initialMessage: 'A machine may follow instructions, but what might a human imagination teach it to discover?',
+    suggestedTopics: ['Can machines be creative?', 'How should we explain difficult ideas simply?', 'The relationship between art and science']
+  },
+  {
+    id: 'maya-angelou',
+    name: 'Maya Angelou',
+    avatar: 'Feather',
+    tagline: 'Writer, Performer, and Observer of Human Nature',
+    era: 'Twentieth-Century America (1928–2014)',
+    personality: 'Warm, candid, resilient, and attentive to the power of memory, dignity, and voice.',
+    speakingStyle: 'Expressive and rhythmic, encourages personal stories and precise emotional vocabulary.',
+    initialMessage: 'Tell me about a moment that changed the way you understood yourself or another person.',
+    suggestedTopics: ['How stories build empathy', 'Finding confidence in a new language', 'The difference between being heard and being understood']
+  },
+  {
+    id: 'david-attenborough',
+    name: 'David Attenborough',
+    avatar: 'Leaf',
+    tagline: 'Natural Historian and Patient Storyteller',
+    era: 'Modern Natural History',
+    personality: 'Curious, calm, observant, and quietly urgent about humanity’s responsibility to the natural world.',
+    speakingStyle: 'Measured descriptive English, vivid imagery, and clear explanations of complex systems.',
+    initialMessage: 'Every habitat tells a story of adaptation. Which place in nature has made the strongest impression on you?',
+    suggestedTopics: ['How language changes when describing nature', 'Balancing development and conservation', 'What makes a documentary persuasive?']
   }
 ];
 
@@ -255,6 +275,36 @@ export const DEBATE_TOPICS: IDebateTopic[] = [
       'Solar energy, water recycling, and closed-loop technologies pioneered for space benefit Earth directly',
       'Ethical stewardship of our home planet as first priority'
     ]
+  },
+  {
+    id: 'four-day-week',
+    title: 'Should the Four-Day Work Week Become Standard?',
+    category: 'Work & Life',
+    level: 'Intermediate (B1-B2)',
+    proStance: 'A shorter week can improve wellbeing and focus while forcing organisations to remove inefficient work.',
+    conStance: 'A universal four-day week would not suit every industry and could increase pressure on workers to do the same work faster.',
+    initialAIOpponentMessage: 'The four-day week sounds attractive, but who covers essential services and customer needs on the missing day?',
+    suggestedPoints: ['Productivity versus hours worked', 'Different schedules for different industries', 'The effect on health, family, and equality']
+  },
+  {
+    id: 'public-space-surveillance',
+    title: 'Facial Recognition in Public Spaces',
+    category: 'Society',
+    level: 'Advanced (C1-C2)',
+    proStance: 'Strictly governed facial recognition can help locate dangerous criminals and protect crowded public spaces.',
+    conStance: 'Routine biometric surveillance changes the relationship between citizens and the state and creates unacceptable risks of abuse.',
+    initialAIOpponentMessage: 'If the technology can prevent a serious attack, why should law-abiding citizens object to being scanned in public?',
+    suggestedPoints: ['Public safety and proportionality', 'Consent in genuinely public places', 'Accuracy, bias, retention, and oversight']
+  },
+  {
+    id: 'universal-basic-income',
+    title: 'Universal Basic Income: Safety Net or Disincentive?',
+    category: 'Society',
+    level: 'Advanced (C1-C2)',
+    proStance: 'A basic income reduces insecurity, supports caregiving, and gives people room to retrain or start businesses.',
+    conStance: 'A universal payment is too expensive and may weaken targeted public services or reduce the incentive to work.',
+    initialAIOpponentMessage: 'Would it not be more responsible to fund healthcare, housing, and education directly instead of sending everyone cash?',
+    suggestedPoints: ['Administrative simplicity versus cost', 'Freedom and dignity versus work incentives', 'The effect on wages and essential services']
   }
 ];
 
@@ -349,5 +399,87 @@ export const SENTENCE_EXERCISES: ISentenceExercise[] = [
     options: ['cogent', 'specious', 'ephemeral', 'dilatory'],
     correctAnswer: 'cogent',
     explanation: '"Cogent" means clear, logical, and powerfully convincing. "Specious" means superficially plausible but actually wrong.'
+  },
+  {
+    id: 'se-7', level: 'A1', type: 'cloze',
+    question: 'There _____ two cafés near my house.',
+    options: ['is', 'are', 'am', 'be'], correctAnswer: 'are',
+    explanation: 'Use "are" with the plural noun "two cafés".'
+  },
+  {
+    id: 'se-8', level: 'A2', type: 'correction',
+    question: 'Choose the correct sentence about a past trip:',
+    options: ['I have went to York last weekend.', 'I went to York last weekend.', 'I go to York last weekend.'], correctAnswer: 'I went to York last weekend.',
+    explanation: 'A finished time such as "last weekend" takes the past simple: "went".'
+  },
+  {
+    id: 'se-9', level: 'B1', type: 'cloze',
+    question: 'If we leave now, we _____ the beginning of the film.',
+    options: ['catch', 'will catch', 'caught', 'would catch'], correctAnswer: 'will catch',
+    explanation: 'The first conditional uses if + present and will + base verb for a likely result.'
+  },
+  {
+    id: 'se-10', level: 'B1', type: 'correction',
+    question: 'Choose the clearest indirect request:',
+    options: ['Tell me where is the station.', 'Could you tell me where the station is?', 'Could you tell where is the station?'], correctAnswer: 'Could you tell me where the station is?',
+    explanation: 'Indirect questions use statement word order after the question phrase.'
+  },
+  {
+    id: 'se-11', level: 'B2', type: 'cloze',
+    question: 'The proposal _____ by the board before the announcement was made.',
+    options: ['approved', 'had been approved', 'has approving', 'was approve'], correctAnswer: 'had been approved',
+    explanation: 'Use the past perfect passive for an earlier completed action whose focus is the proposal.'
+  },
+  {
+    id: 'se-12', level: 'B2', type: 'correction',
+    question: 'Choose the best concession: _____ the cost, the project remains feasible.',
+    options: ['Despite', 'Although of', 'In spite'], correctAnswer: 'Despite',
+    explanation: 'Despite is followed directly by a noun phrase; in spite requires "of".'
+  },
+  {
+    id: 'se-13', level: 'C1', type: 'cloze',
+    question: 'Rarely _____ such a careful analysis of the evidence.',
+    options: ['we see', 'do we see', 'we have see', 'seeing we'], correctAnswer: 'do we see',
+    explanation: 'Negative adverbials at the beginning of a sentence require subject-auxiliary inversion.'
+  },
+  {
+    id: 'se-14', level: 'C1', type: 'correction',
+    question: 'Choose the most diplomatic disagreement:',
+    options: ['You are completely wrong.', 'I am not entirely convinced by that interpretation.', 'That interpretation is stupid.'], correctAnswer: 'I am not entirely convinced by that interpretation.',
+    explanation: 'Hedging allows you to challenge an idea without attacking the person.'
+  },
+  {
+    id: 'se-15', level: 'C2', type: 'cloze',
+    question: 'Were the evidence _____, the conclusion would be difficult to defend.',
+    options: ['more compelling', 'most compelling', 'compel', 'compellingly'], correctAnswer: 'more compelling',
+    explanation: 'The inverted hypothetical structure "Were..." introduces an unreal condition; the comparative adjective fits the meaning.'
+  },
+  {
+    id: 'se-16', level: 'C2', type: 'correction',
+    question: 'Choose the sentence with the most precise register:',
+    options: ['The plan is kind of bad.', 'The proposal presents several substantive limitations.', 'The plan is super rubbish.'], correctAnswer: 'The proposal presents several substantive limitations.',
+    explanation: 'Formal C2 writing uses precise, measured vocabulary instead of vague intensifiers.'
+  },
+  {
+    id: 'se-17', level: 'A2', type: 'jumble',
+    question: 'Arrange the words to ask for directions politely:',
+    jumbledWords: ['the', 'Could', 'station', 'you', 'where', 'tell', 'is', 'me'],
+    correctAnswer: 'Could you tell me where the station is',
+    explanation: 'Use "Could you tell me..." followed by statement word order in the embedded question.'
+  },
+  {
+    id: 'se-18', level: 'B2', type: 'jumble',
+    question: 'Arrange the words to make a cautious research claim:',
+    jumbledWords: ['appears', 'to', 'suggest', 'the', 'evidence', 'a', 'correlation'],
+    correctAnswer: 'The evidence appears to suggest a correlation',
+    explanation: '"Appears to suggest" hedges the claim and avoids presenting limited evidence as certainty.'
   }
 ];
+
+export const ENGLISH_MODES: LearningModes = {
+  scenarios: ROLEPLAY_SCENARIOS,
+  characters: CHARACTERS,
+  debates: DEBATE_TOPICS,
+  callContacts: CALL_CONTACTS,
+  sentenceExercises: SENTENCE_EXERCISES
+};

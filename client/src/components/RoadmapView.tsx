@@ -1,35 +1,35 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   CheckCircle2, 
   Circle, 
   Play, 
-  Award, 
-  Sparkles, 
-  BookOpen, 
-  Target, 
-  ChevronRight,
-  Compass
+  Target,
 } from 'lucide-react';
-import { ICEFRLevel, ILesson, CEFR, IUserProgress } from '../types';
+import { ICEFRLevel, ILesson, CEFR, IEnrollment } from '../types';
+import { levelColor } from '../theme';
 
 interface RoadmapViewProps {
   levels: ICEFRLevel[];
-  progress: IUserProgress | null;
+  progress: IEnrollment | null;
+  languageName: string;
   onStartLesson: (lesson: ILesson, level: CEFR) => void;
-  onSetLevel: (level: CEFR) => void;
 }
 
 export const RoadmapView: React.FC<RoadmapViewProps> = ({
   levels,
   progress,
-  onStartLesson,
-  onSetLevel
+  languageName,
+  onStartLesson
 }) => {
   const [selectedLevel, setSelectedLevel] = useState<CEFR>(progress?.cefrLevel || 'A1');
 
-  const currentLevelData = levels.find(l => l.level === selectedLevel) || levels[0];
+  useEffect(() => {
+    if (progress?.cefrLevel) setSelectedLevel(progress.cefrLevel);
+  }, [progress?.cefrLevel]);
 
-  // Calculate level completion rate
+  const currentLevelData = levels.find(l => l.level === selectedLevel) || levels[0];
+  const accent = levelColor(currentLevelData?.level);
+
   const totalLessonsInLevel = currentLevelData?.units.reduce((acc, u) => acc + u.lessons.length, 0) || 1;
   const completedInLevel = currentLevelData?.units.reduce((acc, u) => {
     return acc + u.lessons.filter(l => progress?.completedLessons.includes(l.id)).length;
@@ -37,282 +37,173 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
   const completionPercentage = Math.round((completedInLevel / totalLessonsInLevel) * 100);
 
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto', padding: '32px 20px' }}>
-      {/* Header Banner */}
-      <div className="glass-panel" style={{
-        padding: '32px',
-        marginBottom: 32,
-        background: `linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(30, 41, 59, 0.7)), radial-gradient(circle at top right, ${currentLevelData?.color}25, transparent 60%)`,
-        border: `1px solid ${currentLevelData?.color}35`,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 20
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-              <span className="badge-level" style={{ backgroundColor: `${currentLevelData?.color}25`, color: currentLevelData?.color, border: `1px solid ${currentLevelData?.color}50` }}>
-                {currentLevelData?.level} CEFR
-              </span>
-              <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-                {currentLevelData?.badge}
-              </span>
-            </div>
-            <h1 style={{ fontSize: '2.2rem', fontWeight: 800, color: '#ffffff', letterSpacing: '-0.03em', marginBottom: 8 }}>
-              {currentLevelData?.name} English Mastery
-            </h1>
-            <p style={{ color: 'var(--text-secondary)', maxWidth: 700, fontSize: '1rem', lineHeight: 1.6 }}>
-              {currentLevelData?.summary}
-            </p>
+    <div className="page">
+      <div className="page-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 28 }}>
+        <div style={{ flex: '1 1 480px' }}>
+          <div className="kicker" style={{ color: accent }}>
+            {currentLevelData?.level} · {currentLevelData?.badge}
           </div>
-
-          {/* Level Progress Circle / Metric */}
-          <div style={{
-            background: 'rgba(15, 23, 42, 0.7)',
-            padding: '16px 24px',
-            borderRadius: 16,
-            border: '1px solid var(--border-subtle)',
-            textAlign: 'center',
-            minWidth: 160
-          }}>
-            <div style={{ fontSize: '2rem', fontWeight: 800, color: currentLevelData?.color }}>
-              {completionPercentage}%
-            </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-              {completedInLevel} / {totalLessonsInLevel} Lessons Done
-            </div>
-            <div style={{
-              width: '100%',
-              height: 6,
-              background: 'rgba(255, 255, 255, 0.1)',
-              borderRadius: 3,
-              marginTop: 10,
-              overflow: 'hidden'
-            }}>
-              <div style={{
-                height: '100%',
-                width: `${completionPercentage}%`,
-                background: currentLevelData?.color,
-                transition: 'width 0.4s ease'
-              }} />
-            </div>
-          </div>
+          <h1 className="page-title">{currentLevelData?.name} {languageName}</h1>
+          <p className="page-lede">{currentLevelData?.summary}</p>
         </div>
 
-        {/* Target Competencies */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-          gap: 12,
-          paddingTop: 16,
-          borderTop: '1px solid var(--border-subtle)'
-        }}>
-          {currentLevelData?.targetCompetencies.map((comp, idx) => (
-            <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.85rem', color: '#cbd5e1' }}>
-              <Target size={14} color={currentLevelData?.color} style={{ flexShrink: 0 }} />
-              <span>{comp}</span>
-            </div>
-          ))}
+        <div style={{ minWidth: 190, borderLeft: '1px solid var(--rule)', paddingLeft: 22 }}>
+          <div style={{ fontFamily: 'var(--font-mono)', fontSize: '2.4rem', fontWeight: 500, lineHeight: 1, color: accent }}>
+            {completionPercentage}<span style={{ fontSize: '1rem' }}>%</span>
+          </div>
+          <div className="mono" style={{ marginTop: 6 }}>
+            {completedInLevel} of {totalLessonsInLevel} lessons complete
+          </div>
+          <div className="meter" style={{ marginTop: 10 }}>
+            <span style={{ width: `${completionPercentage}%`, background: accent }} />
+          </div>
         </div>
       </div>
 
-      {/* CEFR Level Tabs */}
-      <div style={{
-        display: 'flex',
-        gap: 8,
-        overflowX: 'auto',
-        paddingBottom: 8,
-        marginBottom: 32
-      }}>
+      {/* Level index */}
+      <div
+        role="tablist"
+        aria-label="CEFR levels"
+        style={{ display: 'flex', gap: 0, overflowX: 'auto', borderBottom: '1px solid var(--rule)', marginBottom: 36 }}
+      >
         {levels.map(lvl => {
           const isSelected = selectedLevel === lvl.level;
           const isCurrentActive = progress?.cefrLevel === lvl.level;
+          const color = levelColor(lvl.level);
           return (
             <button
               key={lvl.level}
-              onClick={() => {
-                setSelectedLevel(lvl.level);
-                onSetLevel(lvl.level);
-              }}
+              role="tab"
+              aria-selected={isSelected}
+              onClick={() => setSelectedLevel(lvl.level)}
               style={{
-                flex: '1 0 140px',
-                padding: '14px 16px',
-                borderRadius: 14,
-                background: isSelected 
-                  ? `linear-gradient(135deg, ${lvl.color}25, rgba(15, 23, 42, 0.9))` 
-                  : 'rgba(15, 23, 42, 0.6)',
-                border: isSelected ? `2px solid ${lvl.color}` : '1px solid var(--border-subtle)',
-                color: isSelected ? '#ffffff' : 'var(--text-secondary)',
+                flex: '1 0 132px',
+                padding: '14px 16px 13px',
+                background: 'transparent',
+                border: 0,
+                borderBottom: isSelected ? `2px solid ${color}` : '2px solid transparent',
+                color: isSelected ? 'var(--ink)' : 'var(--ink-3)',
                 cursor: 'pointer',
                 textAlign: 'left',
-                transition: 'all 0.2s ease',
-                position: 'relative'
+                marginBottom: -1
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                <span style={{ fontWeight: 800, fontSize: '1.1rem', color: lvl.color }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.95rem', fontWeight: 500, color: isSelected ? color : 'var(--ink-3)' }}>
                   {lvl.level}
                 </span>
                 {isCurrentActive && (
-                  <span style={{
-                    fontSize: '0.65rem',
-                    background: lvl.color,
-                    color: '#000000',
-                    fontWeight: 700,
-                    padding: '1px 5px',
-                    borderRadius: 4
-                  }}>
-                    ACTIVE
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6rem', color: 'var(--accent-ink)' }}>
+                    you are here
                   </span>
                 )}
               </div>
-              <div style={{ fontSize: '0.8rem', fontWeight: 600 }}>{lvl.name}</div>
-              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                {lvl.units.length} Units • {lvl.units.reduce((s, u) => s + u.lessons.length, 0)} Lessons
+              <div style={{ fontSize: '0.84rem', fontWeight: isSelected ? 600 : 400, marginTop: 3 }}>{lvl.name}</div>
+              <div className="mono" style={{ marginTop: 2, fontSize: '0.68rem' }}>
+                {lvl.units.length} units · {lvl.units.reduce((s, u) => s + u.lessons.length, 0)} lessons
               </div>
             </button>
           );
         })}
       </div>
 
-      {/* Units & Lessons Timeline */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 32 }}>
+      {/* Can-do statements */}
+      {currentLevelData?.targetCompetencies?.length > 0 && (
+        <div style={{ border: '1px solid var(--rule)', padding: '18px 22px', marginBottom: 40, background: 'var(--paper-2)' }}>
+          <div className="mono" style={{ marginBottom: 8 }}>At the end of this level you can</div>
+          <ul style={{ listStyle: 'none', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '6px 24px' }}>
+            {currentLevelData.targetCompetencies.map((comp, idx) => (
+              <li key={idx} style={{ display: 'flex', gap: 9, fontSize: '0.88rem', color: 'var(--ink-2)', lineHeight: 1.5 }}>
+                <Target size={13} style={{ flexShrink: 0, marginTop: 4, color: accent }} aria-hidden="true" />
+                <span>{comp}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Units */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 52 }}>
         {currentLevelData?.units.map(unit => (
-          <div key={unit.id} className="glass-panel" style={{ padding: '24px 28px' }}>
-            {/* Unit Header */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  background: `${currentLevelData.color}20`,
-                  color: currentLevelData.color,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontWeight: 800,
-                  fontSize: '0.9rem'
-                }}>
-                  {unit.unitNumber}
-                </div>
-                <div>
-                  <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#ffffff' }}>
-                    {unit.title}
-                  </h3>
-                  <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                    Theme: {unit.theme}
-                  </p>
-                </div>
+          <section key={unit.id}>
+            <div className="section-head">
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 14 }}>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem', color: accent }}>
+                  Unit {unit.unitNumber}
+                </span>
+                <h2 className="section-title">{unit.title}</h2>
               </div>
+              <span className="mono">
+                {unit.lessons.filter(lesson => progress?.completedLessons.includes(lesson.id)).length}/{unit.lessons.length} complete · {unit.theme}
+              </span>
             </div>
 
-            {/* Lessons Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(330px, 100%), 1fr))', gap: 18 }}>
               {unit.lessons.map(lesson => {
                 const isCompleted = progress?.completedLessons.includes(lesson.id);
 
                 return (
-                  <div
+                  <article
                     key={lesson.id}
                     className="glass-panel-interactive"
                     style={{
-                      padding: '20px',
+                      padding: '20px 22px',
                       display: 'flex',
                       flexDirection: 'column',
                       justifyContent: 'space-between',
-                      borderLeft: isCompleted 
-                        ? `4px solid #10b981` 
-                        : `4px solid ${currentLevelData.color}`
+                      borderLeft: `3px solid ${isCompleted ? 'var(--green)' : accent}`
                     }}
                   >
                     <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          {isCompleted ? (
-                            <CheckCircle2 size={18} color="#10b981" />
-                          ) : (
-                            <Circle size={18} color="var(--text-muted)" />
-                          )}
-                          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: isCompleted ? '#10b981' : 'var(--text-muted)' }}>
-                            {isCompleted ? 'COMPLETED' : 'PRACTICE'}
-                          </span>
-                        </div>
-                        <span style={{
-                          fontSize: '0.75rem',
-                          fontWeight: 700,
-                          color: '#f59e0b',
-                          background: 'rgba(245, 158, 11, 0.1)',
-                          padding: '2px 8px',
-                          borderRadius: 6
-                        }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: isCompleted ? 'var(--green)' : 'var(--ink-3)' }}>
+                          {isCompleted ? <CheckCircle2 size={13} aria-hidden="true" /> : <Circle size={13} aria-hidden="true" />}
+                          {isCompleted ? 'complete' : 'available'}
+                        </span>
+                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', color: 'var(--gold)' }}>
                           +{lesson.xpReward} XP
                         </span>
                       </div>
 
-                      <h4 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#ffffff', marginBottom: 6 }}>
+                      <div className="mono" style={{ fontSize: '0.65rem', color: accent, marginBottom: 4 }}>
+                        Lesson {lesson.order}
+                      </div>
+                      <h3 style={{ fontSize: '1.18rem', fontWeight: 600, marginBottom: 6 }}>
                         {lesson.title}
-                      </h4>
-                      <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: 14, lineHeight: 1.5 }}>
+                      </h3>
+                      <p style={{ fontSize: '0.87rem', color: 'var(--ink-2)', marginBottom: 14, lineHeight: 1.55 }}>
                         {lesson.description}
                       </p>
 
-                      {/* Grammar Spotlight */}
-                      <div style={{
-                        background: 'rgba(99, 102, 241, 0.08)',
-                        padding: '8px 12px',
-                        borderRadius: 8,
-                        border: '1px solid rgba(99, 102, 241, 0.18)',
-                        marginBottom: 12
-                      }}>
-                        <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#818cf8', textTransform: 'uppercase' }}>
-                          Grammar Spotlight
-                        </div>
-                        <div style={{ fontSize: '0.8rem', color: '#e2e8f0', marginTop: 2 }}>
+                      <div style={{ borderLeft: '2px solid var(--accent)', paddingLeft: 10, marginBottom: 14 }}>
+                        <div className="mono" style={{ fontSize: '0.64rem', color: 'var(--accent-ink)' }}>Grammar</div>
+                        <div style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: '0.92rem', color: 'var(--ink-2)', marginTop: 1 }}>
                           {lesson.grammarFocus}
                         </div>
                       </div>
 
-                      {/* Vocabulary Pills */}
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 18 }}>
                         {lesson.keyVocabulary.map((word, wIdx) => (
-                          <span
-                            key={wIdx}
-                            style={{
-                              fontSize: '0.75rem',
-                              padding: '2px 8px',
-                              background: 'rgba(255, 255, 255, 0.05)',
-                              borderRadius: 6,
-                              color: '#cbd5e1'
-                            }}
-                          >
+                          <span key={wIdx} className="chip" style={{ fontSize: '0.72rem', padding: '2px 7px' }}>
                             {word}
                           </span>
                         ))}
                       </div>
                     </div>
 
-                    {/* Action Button */}
                     <button
                       onClick={() => onStartLesson(lesson, currentLevelData.level)}
-                      className="btn-primary"
-                      style={{
-                        width: '100%',
-                        background: isCompleted 
-                          ? 'rgba(16, 185, 129, 0.15)' 
-                          : `linear-gradient(135deg, ${currentLevelData.color}, #4f46e5)`,
-                        border: isCompleted ? '1px solid rgba(16, 185, 129, 0.3)' : 'none',
-                        color: isCompleted ? '#34d399' : '#ffffff'
-                      }}
+                      className={isCompleted ? 'btn-secondary' : 'btn-primary'}
+                      style={{ width: '100%' }}
                     >
-                      <Play size={16} fill="currentColor" />
-                      {isCompleted ? 'Practice Again' : 'Start Lesson Practice'}
+                      <Play size={14} fill="currentColor" aria-hidden="true" />
+                      {isCompleted ? 'Practise again' : 'Start lesson'}
                     </button>
-                  </div>
+                  </article>
                 );
               })}
             </div>
-          </div>
+          </section>
         ))}
       </div>
     </div>

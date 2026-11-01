@@ -1,14 +1,11 @@
 import React, { useState } from 'react';
 import { 
-  Sparkles, 
   ArrowLeft, 
   MessageSquare, 
   Send, 
   Mic, 
   MicOff, 
   Volume2, 
-  Compass, 
-  BookOpen,
   Lightbulb
 } from 'lucide-react';
 import { ICharacter, IChatMessage, CEFR } from '../types';
@@ -43,7 +40,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
       timestamp: new Date()
     };
     setMessages([initMsg]);
-    speechService.speak(char.initialMessage);
+    speechService.speakAuto(char.initialMessage);
   };
 
   const handleSend = async (textToSend?: string) => {
@@ -65,7 +62,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
     try {
       const response = await sendChatMessage({
         message: text,
-        history: newHistory.map(m => ({ role: m.role, content: m.content })),
+        history: messages.slice(-6).map(m => ({ role: m.role, content: m.content })),
         mode: 'characters',
         contextId: activeChar.id
       });
@@ -81,7 +78,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
       };
 
       setMessages(prev => [...prev, assistantMsg]);
-      speechService.speak(response.reply);
+      speechService.speakAuto(response.reply);
 
       if (onRefreshProgress) onRefreshProgress();
     } catch (e) {
@@ -93,74 +90,56 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
 
   if (activeChar) {
     return (
-      <div style={{ maxWidth: 1000, margin: '0 auto', padding: '24px 16px', display: 'flex', flexDirection: 'column', height: 'calc(100vh - 100px)' }}>
-        {/* Character Header */}
-        <div className="glass-panel" style={{ padding: '16px 20px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <button onClick={() => setActiveChar(null)} className="btn-secondary" style={{ padding: '8px' }}>
-              <ArrowLeft size={18} />
-            </button>
-            <IconFromName name={activeChar.avatar} size={30} color="#fbbf24" />
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#ffffff' }}>
-                  {activeChar.name}
-                </h3>
-                <span className="badge-level" style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#fbbf24' }}>
-                  {activeChar.era}
-                </span>
-              </div>
-              <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                {activeChar.tagline}
-              </div>
-            </div>
+      <div className="page page--narrow" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 118px)', paddingBottom: 24 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, paddingBottom: 14, borderBottom: '1px solid var(--ink)' }}>
+          <button onClick={() => setActiveChar(null)} className="btn-secondary" style={{ padding: '6px' }} aria-label="Back to characters">
+            <ArrowLeft size={16} />
+          </button>
+          <div>
+            <div className="kicker" style={{ marginBottom: 3 }}>{activeChar.era}</div>
+            <h1 style={{ fontSize: '1.45rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 10 }}>
+              <IconFromName name={activeChar.avatar} size={20} color="var(--accent)" />
+              {activeChar.name}
+            </h1>
+            <p style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: '0.95rem', color: 'var(--ink-2)', marginTop: 2 }}>
+              {activeChar.tagline}
+            </p>
           </div>
         </div>
 
-        {/* Message Stream */}
-        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16, padding: '8px' }}>
+        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 22, padding: '20px 2px' }}>
           {messages.map((m, idx) => {
             const isUser = m.role === 'user';
             return (
-              <div key={m.id} style={{ alignSelf: isUser ? 'flex-end' : 'flex-start', maxWidth: '80%' }}>
+              <div key={m.id} style={{ alignSelf: isUser ? 'flex-end' : 'flex-start', maxWidth: '84%' }}>
                 <div style={{
-                  background: isUser ? 'linear-gradient(135deg, #4f46e5, #4338ca)' : 'rgba(30, 41, 59, 0.85)',
-                  border: isUser ? '1px solid rgba(255, 255, 255, 0.15)' : '1px solid var(--border-subtle)',
-                  borderRadius: isUser ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
-                  padding: '14px 18px',
-                  color: '#ffffff',
-                  fontSize: '0.95rem',
-                  lineHeight: 1.6
+                  background: isUser ? 'var(--paper-2)' : 'transparent',
+                  borderRight: isUser ? '2px solid var(--ink)' : 0,
+                  borderLeft: isUser ? 0 : '2px solid var(--rule-strong)',
+                  padding: isUser ? '10px 14px' : '0 0 0 14px'
                 }}>
-                  {!isUser && (
-                    <button
-                      onClick={() => speechService.speak(m.content)}
-                      style={{ background: 'transparent', border: 'none', color: '#94a3b8', float: 'right', cursor: 'pointer', marginLeft: 8 }}
-                    >
-                      <Volume2 size={16} />
-                    </button>
-                  )}
-                  {m.content}
+                  <div className="mono" style={{ fontSize: '0.64rem', marginBottom: 3, textAlign: isUser ? 'right' : 'left' }}>
+                    {isUser ? 'You' : activeChar.name}
+                  </div>
+                  <div style={{ fontFamily: isUser ? 'var(--font-sans)' : 'var(--font-display)', fontSize: isUser ? '0.96rem' : '1.02rem', lineHeight: 1.65 }}>
+                    {!isUser && (
+                      <button
+                        onClick={() => speechService.speak(m.content)}
+                        style={{ background: 'transparent', border: 'none', color: 'var(--ink-3)', float: 'right', cursor: 'pointer', marginLeft: 8, padding: 2 }}
+                        aria-label="Listen"
+                      >
+                        <Volume2 size={14} />
+                      </button>
+                    )}
+                    {m.content}
+                  </div>
                 </div>
 
-                {/* Suggestions */}
                 {idx === messages.length - 1 && m.suggestedStarters && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
                     {m.suggestedStarters.map((s, sIdx) => (
-                      <button
-                        key={sIdx}
-                        onClick={() => handleSend(s)}
-                        style={{
-                          background: 'rgba(99, 102, 241, 0.15)',
-                          border: '1px solid rgba(99, 102, 241, 0.3)',
-                          borderRadius: 10,
-                          padding: '5px 10px',
-                          color: '#c7d2fe',
-                          fontSize: '0.8rem',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <Lightbulb size={14} /> {s}
+                      <button key={sIdx} onClick={() => handleSend(s)} className="chip" style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: '0.85rem' }}>
+                        <Lightbulb size={12} aria-hidden="true" /> {s}
                       </button>
                     ))}
                   </div>
@@ -168,13 +147,10 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
               </div>
             );
           })}
-          {isLoading && (
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{activeChar.name} is formulating a thought...</div>
-          )}
+          {isLoading && <div className="mono">{activeChar.name} is thinking…</div>}
         </div>
 
-        {/* Input Bar */}
-        <div className="glass-panel" style={{ padding: '12px 16px', marginTop: 12, display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div style={{ borderTop: '1px solid var(--ink)', paddingTop: 14, display: 'flex', gap: 10, alignItems: 'center' }}>
           <button
             onClick={() => {
               if (isListening) {
@@ -192,19 +168,15 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
             }}
             className={isListening ? 'pulse-listening' : ''}
             style={{
-              width: 44,
-              height: 44,
-              borderRadius: '50%',
-              background: isListening ? '#ef4444' : '#6366f1',
-              border: 'none',
-              color: '#ffffff',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
+              width: 42, height: 42, borderRadius: 0,
+              background: isListening ? 'var(--accent)' : 'transparent',
+              border: '1px solid ' + (isListening ? 'var(--accent)' : 'var(--rule-strong)'),
+              color: isListening ? '#fff' : 'var(--ink)',
+              cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center'
             }}
+            aria-label={isListening ? 'Stop listening' : 'Speak'}
           >
-            {isListening ? <MicOff size={20} /> : <Mic size={20} />}
+            {isListening ? <MicOff size={18} /> : <Mic size={18} />}
           </button>
 
           <input
@@ -212,25 +184,13 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
             value={inputValue}
             onChange={e => setInputValue(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && handleSend()}
-            placeholder={`Ask ${activeChar.name} anything...`}
-            style={{
-              flex: 1,
-              background: 'var(--bg-input)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: 10,
-              padding: '12px 16px',
-              color: '#ffffff',
-              outline: 'none'
-            }}
+            placeholder={`Ask ${activeChar.name} anything…`}
+            aria-label="Your message"
+            style={{ flex: 1, padding: '11px 14px' }}
           />
 
-          <button
-            onClick={() => handleSend()}
-            disabled={!inputValue.trim() || isLoading}
-            className="btn-primary"
-            style={{ height: 44, padding: '0 18px' }}
-          >
-            <Send size={18} />
+          <button onClick={() => handleSend()} disabled={!inputValue.trim() || isLoading} className="btn-primary" style={{ height: 42, padding: '0 18px' }} aria-label="Send">
+            <Send size={16} />
           </button>
         </div>
       </div>
@@ -238,57 +198,49 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
   }
 
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto', padding: '32px 20px' }}>
-      <div style={{ marginBottom: 28 }}>
-        <h1 style={{ fontSize: '2rem', fontWeight: 800, color: '#ffffff', marginBottom: 8 }}>
-          Converse with Legendary Figures
-        </h1>
-        <p style={{ color: 'var(--text-secondary)' }}>
-          Engage in thought-provoking dialogue with philosophers, detectives, authors, innovators, and expert linguists.
+    <div className="page">
+      <div className="page-head">
+        <div className="kicker">Characters</div>
+        <h1 className="page-title">People to talk to</h1>
+        <p className="page-lede">
+          Philosophers, detectives, novelists and engineers, each with a voice of their own. Good for stretching your vocabulary past everyday small talk.
         </p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))', gap: 20 }}>
+      <div style={{ borderTop: '1px solid var(--rule)' }}>
         {characters.map(char => (
-          <div
+          <article
             key={char.id}
-            className="glass-panel-interactive"
-            onClick={() => startDialogue(char)}
-            style={{ padding: '24px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(0, 1fr) 220px',
+              gap: 28,
+              padding: '24px 0',
+              borderBottom: '1px solid var(--rule)',
+              alignItems: 'start'
+            }}
           >
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <IconFromName name={char.avatar} size={36} color="#fbbf24" />
-                <span className="badge-level" style={{ backgroundColor: 'rgba(245, 158, 11, 0.15)', color: '#fbbf24' }}>
-                  {char.era}
-                </span>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 4 }}>
+                <IconFromName name={char.avatar} size={18} color="var(--accent)" />
+                <h2 style={{ fontSize: '1.35rem', fontWeight: 600 }}>{char.name}</h2>
+                <span className="mono" style={{ fontSize: '0.68rem' }}>{char.era}</span>
               </div>
-              <h3 style={{ fontSize: '1.3rem', fontWeight: 800, color: '#ffffff', marginBottom: 4 }}>
-                {char.name}
-              </h3>
-              <div style={{ fontSize: '0.85rem', color: '#38bdf8', fontWeight: 600, marginBottom: 10 }}>
+              <div style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', color: 'var(--accent-ink)', marginBottom: 8 }}>
                 {char.tagline}
               </div>
-              <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 14 }}>
+              <p style={{ fontSize: '0.9rem', color: 'var(--ink-2)', maxWidth: '62ch', lineHeight: 1.6 }}>
                 {char.personality}
               </p>
-
-              <div style={{
-                background: 'rgba(255, 255, 255, 0.03)',
-                padding: '10px 12px',
-                borderRadius: 8,
-                fontSize: '0.78rem',
-                color: 'var(--text-muted)',
-                marginBottom: 16
-              }}>
-                <strong>Style:</strong> {char.speakingStyle}
-              </div>
+              <p className="mono" style={{ marginTop: 8 }}>
+                Speaks like · {char.speakingStyle}
+              </p>
             </div>
 
-            <button className="btn-primary" style={{ width: '100%' }}>
-              <MessageSquare size={16} /> Speak with {char.name}
+            <button className="btn-secondary" style={{ alignSelf: 'center' }} onClick={() => startDialogue(char)}>
+              <MessageSquare size={15} /> Talk to {char.name.split(' ')[0]}
             </button>
-          </div>
+          </article>
         ))}
       </div>
     </div>

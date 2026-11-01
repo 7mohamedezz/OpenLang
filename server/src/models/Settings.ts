@@ -4,7 +4,8 @@ export interface ISettings {
   userId: string;
   userName: string;
   userAvatar: string;
-  nativeLanguage: string;
+  nativeLanguage: string; // BCP-47 code, e.g. 'es'
+  activeLanguage: string; // course the learner is studying, e.g. 'en'
   learningGoal: string;
   provider: 'openai' | 'groq' | 'gemini' | 'custom' | 'builtin';
   apiKey?: string;
@@ -17,7 +18,7 @@ export interface ISettings {
   temperature: number;
   voiceSpeed: number; // 0.6 - 1.4
   voicePitch: number; // 0.8 - 1.2
-  voiceAccent: 'US' | 'UK' | 'AU' | 'CA' | 'IN';
+  voiceVariant: string; // BCP-47, e.g. 'en-GB'
   preferredVoiceName?: string;
   autoPlayVoice: boolean;
   soundEffects: boolean;
@@ -26,10 +27,11 @@ export interface ISettings {
 }
 
 const SettingsSchema: Schema = new Schema({
-  userId: { type: String, required: true, default: 'default_user', unique: true },
+  userId: { type: String, required: true, unique: true },
   userName: { type: String, default: 'Alex Morgan' },
   userAvatar: { type: String, default: 'avatar-1' },
-  nativeLanguage: { type: String, default: 'Spanish' },
+  nativeLanguage: { type: String, default: 'es' },
+  activeLanguage: { type: String, default: 'en' },
   learningGoal: { type: String, default: 'conversational_fluency' },
   provider: { type: String, enum: ['openai', 'groq', 'gemini', 'custom', 'builtin'], default: 'groq' },
   apiKey: { type: String, default: '' },
@@ -42,7 +44,7 @@ const SettingsSchema: Schema = new Schema({
   temperature: { type: Number, default: 0.7 },
   voiceSpeed: { type: Number, default: 1.0 },
   voicePitch: { type: Number, default: 1.0 },
-  voiceAccent: { type: String, default: 'US' },
+  voiceVariant: { type: String, default: 'en-US' },
   preferredVoiceName: { type: String, default: '' },
   autoPlayVoice: { type: Boolean, default: true },
   soundEffects: { type: Boolean, default: true },

@@ -50,52 +50,40 @@ import {
   CircleDot,
   Lightbulb as LightbulbIcon
 } from 'lucide-react';
-import { ISettings, IUserProgress, CEFR } from '../types';
+import { ISettings, IEnrollment, CEFR, ILanguage, INativeLanguage } from '../types';
 import { fetchSettings, saveSettings, testAIConnection, fetchProviderModels, exportUserData, resetUserData } from '../services/api';
 import { speechService } from '../services/speech';
 
 interface SettingsProfileViewProps {
-  progress: IUserProgress | null;
+  progress: IEnrollment | null;
+  language?: ILanguage;
+  nativeLanguages: INativeLanguage[];
   onRefreshProgress: () => void;
   onSelectLevel: (lvl: CEFR) => void;
 }
 
 const CEFR_LEVELS_INFO: Record<CEFR, { name: string; color: string; desc: string }> = {
-  A1: { name: 'Beginner', color: '#10b981', desc: 'Basic greetings, numbers, ordering food & daily phrases' },
-  A2: { name: 'Elementary', color: '#06b6d4', desc: 'Past events, asking directions, travel stories & shopping' },
-  B1: { name: 'Intermediate', color: '#3b82f6', desc: 'Workplace situations, opinions, expressing hopes & dreams' },
-  B2: { name: 'Upper-Intermediate', color: '#8b5cf6', desc: 'Complex debates, abstract thoughts, spontaneous discussions' },
-  C1: { name: 'Advanced', color: '#ec4899', desc: 'Executive meetings, idiomatic expressions, academic analysis' },
-  C2: { name: 'Mastery', color: '#f59e0b', desc: 'Native-level fluency, subtle humor, irony & philosophical depth' },
+  A1: { name: 'Beginner', color: '#4f6b55', desc: 'Basic greetings, numbers, ordering food & daily phrases' },
+  A2: { name: 'Elementary', color: '#3d6470', desc: 'Past events, asking directions, travel stories & shopping' },
+  B1: { name: 'Intermediate', color: '#2c4a6b', desc: 'Workplace situations, opinions, expressing hopes & dreams' },
+  B2: { name: 'Upper-Intermediate', color: '#4a4570', desc: 'Complex debates, abstract thoughts, spontaneous discussions' },
+  C1: { name: 'Advanced', color: '#7a3b4d', desc: 'Executive meetings, idiomatic expressions, academic analysis' },
+  C2: { name: 'Mastery', color: '#8a6a2f', desc: 'Native-level fluency, subtle humor, irony & philosophical depth' },
 };
 
-const NATIVE_LANGUAGES = [
-  { code: 'Spanish', label: 'Spanish (Español)' },
-  { code: 'French', label: 'French (Français)' },
-  { code: 'German', label: 'German (Deutsch)' },
-  { code: 'Arabic', label: 'Arabic (العربية)' },
-  { code: 'Japanese', label: 'Japanese (日本語)' },
-  { code: 'Chinese', label: 'Chinese (中文)' },
-  { code: 'Turkish', label: 'Turkish (Türkçe)' },
-  { code: 'Portuguese', label: 'Portuguese (Português)' },
-  { code: 'Italian', label: 'Italian (Italiano)' },
-  { code: 'Korean', label: 'Korean (한국어)' },
-  { code: 'Russian', label: 'Russian (Русский)' },
-  { code: 'Hindi', label: 'Hindi (हिन्दी)' },
-  { code: 'Other', label: 'Other Language' }
-];
-
 const AVATAR_OPTIONS = [
-  { id: 'avatar-1', icon: Rocket, label: 'Explorer', bg: 'linear-gradient(135deg, #6366f1, #3b82f6)' },
-  { id: 'avatar-2', icon: GraduationCap, label: 'Scholar', bg: 'linear-gradient(135deg, #10b981, #06b6d4)' },
-  { id: 'avatar-3', icon: PawPrint, label: 'Quick Fox', bg: 'linear-gradient(135deg, #f59e0b, #ef4444)' },
-  { id: 'avatar-4', icon: EyeIcon, label: 'Wise Owl', bg: 'linear-gradient(135deg, #8b5cf6, #ec4899)' },
-  { id: 'avatar-5', icon: Shield, label: 'Bold Lion', bg: 'linear-gradient(135deg, #eab308, #f97316)' },
-  { id: 'avatar-6', icon: Bot, label: 'Cyber Polyglot', bg: 'linear-gradient(135deg, #06b6d4, #6366f1)' }
+  { id: 'avatar-1', icon: Rocket, label: 'Explorer', bg: '#2c4a6b' },
+  { id: 'avatar-2', icon: GraduationCap, label: 'Scholar', bg: '#3f6b4f' },
+  { id: 'avatar-3', icon: PawPrint, label: 'Quick Fox', bg: '#8a6a2f' },
+  { id: 'avatar-4', icon: EyeIcon, label: 'Wise Owl', bg: '#4a4570' },
+  { id: 'avatar-5', icon: Shield, label: 'Bold Lion', bg: '#7a3b4d' },
+  { id: 'avatar-6', icon: Bot, label: 'Cyber Polyglot', bg: '#3d6470' }
 ];
 
 export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
   progress,
+  language,
+  nativeLanguages,
   onRefreshProgress,
   onSelectLevel
 }) => {
@@ -104,7 +92,8 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
   const [settings, setSettings] = useState<ISettings>({
     userName: 'Alex Morgan',
     userAvatar: 'avatar-1',
-    nativeLanguage: 'Spanish',
+    nativeLanguage: 'es',
+    activeLanguage: 'en',
     learningGoal: 'conversational_fluency',
     provider: 'groq',
     apiKey: '',
@@ -117,7 +106,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
     temperature: 0.7,
     voiceSpeed: 1.0,
     voicePitch: 1.0,
-    voiceAccent: 'US',
+    voiceVariant: 'en-US',
     preferredVoiceName: '',
     autoPlayVoice: true,
     soundEffects: true,
@@ -149,7 +138,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
       updateVoices();
       window.speechSynthesis.onvoiceschanged = updateVoices;
     }
-  }, []);
+  }, [language?.code]);
 
   useEffect(() => {
     if (!hasLoadedSettings) return;
@@ -160,6 +149,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
       setAutoSaveStatus('saving');
       const saveTask = saveQueue.current.then(async () => {
         await saveSettings(settings);
+        speechService.applySettings(settings);
         lastSavedSettings.current = snapshot;
         if (latestSettingsSnapshot.current === snapshot) setAutoSaveStatus('saved');
       });
@@ -211,11 +201,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
         lastSavedSettings.current = JSON.stringify(data);
         setSettings(data);
         setHasLoadedSettings(true);
-        speechService.speed = data.voiceSpeed || 1.0;
-        speechService.pitch = data.voicePitch || 1.0;
-        speechService.accent = data.voiceAccent || 'US';
-        speechService.preferredVoiceName = data.preferredVoiceName || '';
-        speechService.soundEffectsEnabled = data.soundEffects !== false;
+        speechService.applySettings(data);
       }
     } catch (e) {
       console.error('Failed to load settings:', e);
@@ -270,10 +256,10 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
     setIsVoiceTesting(true);
     speechService.speed = settings.voiceSpeed;
     speechService.pitch = settings.voicePitch || 1.0;
-    speechService.accent = settings.voiceAccent;
+    speechService.setLanguage(language?.code ?? 'en', settings.voiceVariant);
     speechService.preferredVoiceName = settings.preferredVoiceName || '';
 
-    const sampleText = `Hello ${settings.userName || 'there'}! I am your AI language tutor. We are currently practicing for ${settings.dailyGoalMinutes} minutes a day at the ${progress?.cefrLevel || 'A1'} CEFR level. Your pronunciation and fluency will improve every single day!`;
+    const sampleText = `Hello ${settings.userName || 'there'}! I am your AI ${language?.name ?? 'language'} tutor. We are currently practicing for ${settings.dailyGoalMinutes} minutes a day at the ${progress?.cefrLevel || 'A1'} CEFR level. Your pronunciation and fluency will improve every single day!`;
     
     speechService.speak(
       sampleText,
@@ -330,8 +316,8 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
       <div className="glass-panel" style={{
         padding: '32px',
         marginBottom: 32,
-        background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.85)), radial-gradient(circle at top right, rgba(99, 102, 241, 0.15), transparent 70%)',
-        border: '1px solid var(--border-subtle)',
+        background: 'var(--paper-raised)',
+        border: '1px solid var(--rule)',
         display: 'flex',
         flexWrap: 'wrap',
         alignItems: 'center',
@@ -343,17 +329,17 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
           <div style={{
             width: 88,
             height: 88,
-            borderRadius: 24,
+            borderRadius: 2,
             background: currentAvatar.bg,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             fontSize: '2.5rem',
-            boxShadow: '0 8px 30px rgba(0, 0, 0, 0.4)',
-            border: '2px solid rgba(255, 255, 255, 0.2)',
+            boxShadow: 'none',
+            border: '2px solid var(--rule)',
             position: 'relative'
           }}>
-            <currentAvatar.icon size={28} color="#ffffff" />
+            <currentAvatar.icon size={28} color="var(--paper)" />
             <div style={{
               position: 'absolute',
               bottom: -4,
@@ -361,19 +347,19 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               width: 26,
               height: 26,
               borderRadius: '50%',
-              background: '#10b981',
-              border: '3px solid #0f172a',
+              background: 'var(--green)',
+              border: '2px solid var(--paper)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center'
             }}>
-              <Check size={14} color="#ffffff" />
+              <Check size={14} color="var(--paper)" />
             </div>
           </div>
 
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-              <h1 style={{ fontSize: '1.9rem', fontWeight: 800, color: '#ffffff', letterSpacing: '-0.02em' }}>
+              <h1 style={{ fontSize: '1.9rem', fontWeight: 600, color: 'var(--ink)', letterSpacing: '-0.02em' }}>
                 {settings.userName || 'Alex Morgan'}
               </h1>
               <span className="badge-level" style={{
@@ -387,22 +373,22 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Languages size={15} color="#38bdf8" />
+                <Languages size={15} color="var(--blue)" />
                 Native: <strong>{settings.nativeLanguage}</strong>
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Clock size={15} color="#a855f7" />
+                <Clock size={15} color="var(--blue)" />
                 Daily Target: <strong>{settings.dailyGoalMinutes} min/day</strong>
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Cpu size={15} color="#10b981" />
-                Engine: <strong style={{ textTransform: 'capitalize' }}>{settings.provider}</strong>
+                <Cpu size={15} color="var(--green)" />
+                Provider: <strong style={{ textTransform: 'capitalize' }}>{settings.provider}</strong>
               </span>
             </div>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: autoSaveStatus === 'error' ? '#f87171' : 'var(--text-muted)', fontSize: '0.82rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: autoSaveStatus === 'error' ? 'var(--accent-ink)' : 'var(--text-muted)', fontSize: '0.82rem' }}>
           {autoSaveStatus === 'saving' ? <Activity size={15} /> : autoSaveStatus === 'error' ? <AlertCircle size={15} /> : <CheckCircle2 size={15} />}
           <span>{autoSaveStatus === 'saving' ? 'Saving changes…' : autoSaveStatus === 'error' ? 'Auto-save failed. Change a setting to retry.' : 'Changes save automatically'}</span>
         </div>
@@ -419,10 +405,10 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
         overflowX: 'auto'
       }}>
         {[
-          { id: 'profile', label: 'User Profile & Goals', icon: User },
-          { id: 'ai', label: 'AI Model & Intelligence', icon: Cpu },
-          { id: 'voice', label: 'Voice & Speech Audio', icon: Volume2 },
-          { id: 'data', label: 'Preferences & Backup', icon: Database },
+          { id: 'profile', label: 'Profile', icon: User },
+          { id: 'ai', label: 'AI provider', icon: Cpu },
+          { id: 'voice', label: 'Voice', icon: Volume2 },
+          { id: 'data', label: 'Backups', icon: Database },
         ].map(tab => {
           const Icon = tab.icon;
           const isActive = activeSubTab === tab.id;
@@ -438,10 +424,10 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 alignItems: 'center',
                 gap: 8,
                 padding: '10px 20px',
-                background: isActive ? 'linear-gradient(135deg, rgba(99, 102, 241, 0.25), rgba(6, 182, 212, 0.15))' : 'rgba(255, 255, 255, 0.03)',
-                color: isActive ? '#ffffff' : 'var(--text-secondary)',
-                border: isActive ? '1px solid rgba(99, 102, 241, 0.5)' : '1px solid var(--border-subtle)',
-                borderRadius: 12,
+                background: isActive ? 'var(--paper-2)' : 'transparent',
+                color: isActive ? 'var(--ink)' : 'var(--ink-3)',
+                border: isActive ? '1px solid var(--ink)' : '1px solid var(--rule)',
+                borderRadius: 2,
                 fontSize: '0.92rem',
                 fontWeight: isActive ? 700 : 500,
                 cursor: 'pointer',
@@ -449,7 +435,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 whiteSpace: 'nowrap'
               }}
             >
-              <Icon size={18} color={isActive ? '#38bdf8' : 'currentColor'} />
+              <Icon size={18} color={isActive ? 'var(--blue)' : 'currentColor'} />
               <span>{tab.label}</span>
             </button>
           );
@@ -462,12 +448,12 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
           {/* Lifetime Stats Quick Overview */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16 }}>
             {[
-              { label: 'Total Experience', value: `${progress?.xp || 0} XP`, icon: Trophy, color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.1)' },
-              { label: 'Practice Streak', value: `${progress?.streakDays || 1} Days`, icon: Flame, color: '#ef4444', bg: 'rgba(239, 68, 68, 0.1)' },
-              { label: 'Speaking Logged', value: `${progress?.speakingMinutes || 0} Mins`, icon: Mic, color: '#06b6d4', bg: 'rgba(6, 182, 212, 0.1)' },
-              { label: 'Vocabulary Saved', value: `${progress?.wordsLearned || 0} Words`, icon: BookOpen, color: '#10b981', bg: 'rgba(16, 185, 129, 0.1)' },
-              { label: 'Accuracy Rating', value: `${progress?.accuracyScore || 85}%`, icon: ShieldCheck, color: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.1)' },
-              { label: 'Completed Lessons', value: `${progress?.completedLessons.length || 0} Lessons`, icon: Target, color: '#ec4899', bg: 'rgba(236, 72, 153, 0.1)' },
+              { label: 'Total Experience', value: `${progress?.xp || 0} XP`, icon: Trophy, color: 'var(--gold)', bg: 'var(--gold-wash)' },
+              { label: 'Practice Streak', value: `${progress?.streakDays || 1} Days`, icon: Flame, color: 'var(--accent)', bg: 'var(--accent-wash)' },
+              { label: 'Speaking Logged', value: `${progress?.speakingMinutes || 0} Mins`, icon: Mic, color: 'var(--blue)', bg: 'var(--blue-wash)' },
+              { label: 'Vocabulary Saved', value: `${progress?.wordsLearned || 0} Words`, icon: BookOpen, color: 'var(--green)', bg: 'var(--green-wash)' },
+              { label: 'Accuracy Rating', value: `${progress?.accuracyScore || 85}%`, icon: ShieldCheck, color: 'var(--blue)', bg: 'var(--blue-wash)' },
+              { label: 'Completed Lessons', value: `${progress?.completedLessons.length || 0} Lessons`, icon: Target, color: 'var(--accent)', bg: 'var(--accent-wash)' },
             ].map((stat, i) => {
               const Icon = stat.icon;
               return (
@@ -475,7 +461,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                   <div style={{
                     width: 44,
                     height: 44,
-                    borderRadius: 12,
+                    borderRadius: 2,
                     background: stat.bg,
                     display: 'flex',
                     alignItems: 'center',
@@ -485,7 +471,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                     <Icon size={22} />
                   </div>
                   <div>
-                    <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#ffffff' }}>
+                    <div style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--ink)' }}>
                       {stat.value}
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
@@ -501,15 +487,15 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
             {/* Identity & Personal Info Card */}
             <div className="glass-panel" style={{ padding: '28px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
-                <User size={20} color="#38bdf8" />
-                <h2 style={{ fontSize: '1.2rem', fontWeight: 700, color: '#ffffff' }}>
-                  Personal Identity
+                <User size={20} color="var(--blue)" />
+                <h2 style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--ink)' }}>
+                  Your details
                 </h2>
               </div>
 
               {/* Avatar Picker */}
               <div style={{ marginBottom: 22 }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 10 }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 10 }}>
                   Choose Your Learning Avatar
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 10 }}>
@@ -523,20 +509,20 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                         title={av.label}
                         style={{
                           height: 52,
-                          borderRadius: 14,
+                          borderRadius: 2,
                           background: av.bg,
-                          border: isSelected ? '3px solid #ffffff' : '1px solid rgba(255, 255, 255, 0.1)',
+                          border: isSelected ? '2px solid var(--ink)' : '1px solid var(--rule)',
                           fontSize: '1.6rem',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                           cursor: 'pointer',
                           transform: isSelected ? 'scale(1.08)' : 'none',
-                          boxShadow: isSelected ? '0 0 15px rgba(99, 102, 241, 0.5)' : 'none',
+                          boxShadow: 'none',
                           transition: 'all 0.15s ease'
                         }}
                       >
-                        <av.icon size={22} color="#ffffff" />
+                        <av.icon size={22} color="var(--paper)" />
                       </button>
                     );
                   })}
@@ -545,7 +531,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
 
               {/* Display Name */}
               <div style={{ marginBottom: 20 }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 8 }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 8 }}>
                   Display Name / Nickname
                 </label>
                 <div style={{ position: 'relative' }}>
@@ -559,8 +545,8 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                       padding: '12px 14px',
                       background: 'var(--bg-input)',
                       border: '1px solid var(--border-subtle)',
-                      borderRadius: 10,
-                      color: '#ffffff',
+                      borderRadius: 2,
+                      color: 'var(--ink)',
                       fontSize: '0.92rem'
                     }}
                   />
@@ -569,7 +555,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
 
               {/* Native Language */}
               <div style={{ marginBottom: 20 }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 8 }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 8 }}>
                   Your Native Language
                 </label>
                 <select
@@ -578,17 +564,17 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                   style={{
                     width: '100%',
                     padding: '12px 14px',
-                    background: '#0f172a',
+                    background: 'var(--paper-raised)',
                     border: '1px solid var(--border-subtle)',
-                    borderRadius: 10,
-                    color: '#ffffff',
+                    borderRadius: 2,
+                    color: 'var(--ink)',
                     fontSize: '0.92rem',
                     cursor: 'pointer'
                   }}
                 >
-                  {NATIVE_LANGUAGES.map(lang => (
-                    <option key={lang.code} value={lang.code} style={{ background: '#0f172a', color: '#ffffff' }}>
-                      {lang.label}
+                  {nativeLanguages.map(lang => (
+                    <option key={lang.code} value={lang.code} style={{ background: 'var(--paper-raised)', color: 'var(--ink)' }}>
+                      {lang.nativeName ? `${lang.name} (${lang.nativeName})` : lang.name}
                     </option>
                   ))}
                 </select>
@@ -601,15 +587,15 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
             {/* Learning Goals & Target CEFR */}
             <div className="glass-panel" style={{ padding: '28px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
-                <Target size={20} color="#ec4899" />
-                <h2 style={{ fontSize: '1.2rem', fontWeight: 700, color: '#ffffff' }}>
-                  Learning Ambitions & CEFR Target
+                <Target size={20} color="var(--accent)" />
+                <h2 style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--ink)' }}>
+                  Your goal
                 </h2>
               </div>
 
               {/* Daily Target Minutes */}
               <div style={{ marginBottom: 22 }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 10 }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 10 }}>
                   Daily Practice Commitment
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
@@ -627,16 +613,16 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                         onClick={() => setSettings(s => ({ ...s, dailyGoalMinutes: plan.mins }))}
                         style={{
                           padding: '12px 8px',
-                          borderRadius: 10,
-                          background: isSelected ? 'rgba(99, 102, 241, 0.25)' : 'rgba(255, 255, 255, 0.04)',
-                          border: isSelected ? '1px solid #6366f1' : '1px solid var(--border-subtle)',
-                          color: isSelected ? '#ffffff' : 'var(--text-secondary)',
+                          borderRadius: 2,
+                          background: isSelected ? 'var(--paper-3)' : 'var(--paper-2)',
+                          border: isSelected ? '1px solid var(--accent)' : '1px solid var(--border-subtle)',
+                          color: isSelected ? 'var(--ink)' : 'var(--text-secondary)',
                           cursor: 'pointer',
                           textAlign: 'center'
                         }}
                       >
-                        <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>{plan.label}</div>
-                        <div style={{ fontSize: '0.7rem', color: isSelected ? '#a5b4fc' : 'var(--text-muted)' }}>{plan.intensity}</div>
+                        <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>{plan.label}</div>
+                        <div style={{ fontSize: '0.7rem', color: isSelected ? 'var(--accent-ink)' : 'var(--text-muted)' }}>{plan.intensity}</div>
                       </button>
                     );
                   })}
@@ -645,7 +631,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
 
               {/* Target CEFR Level Selector with details */}
               <div style={{ marginBottom: 20 }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 8 }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 8 }}>
                   Current CEFR Mastery Level
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 6, marginBottom: 12 }}>
@@ -659,11 +645,11 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                         onClick={() => onSelectLevel(lvl)}
                         style={{
                           padding: '10px 4px',
-                          borderRadius: 8,
-                          background: isSelected ? `${info.color}30` : 'rgba(255, 255, 255, 0.04)',
+                          borderRadius: 2,
+                          background: isSelected ? `${info.color}30` : 'var(--paper-2)',
                           border: isSelected ? `2px solid ${info.color}` : '1px solid var(--border-subtle)',
                           color: isSelected ? info.color : 'var(--text-secondary)',
-                          fontWeight: 800,
+                          fontWeight: 600,
                           fontSize: '0.9rem',
                           cursor: 'pointer'
                         }}
@@ -677,12 +663,12 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 {/* Level description box */}
                 <div style={{
                   padding: '12px 16px',
-                  borderRadius: 10,
+                  borderRadius: 2,
                   background: `${currentLevelInfo.color}15`,
                   border: `1px solid ${currentLevelInfo.color}30`,
                   fontSize: '0.84rem',
                   lineHeight: 1.5,
-                  color: '#e2e8f0'
+                  color: 'var(--ink-2)'
                 }}>
                   <strong style={{ color: currentLevelInfo.color }}>{progress?.cefrLevel} — {currentLevelInfo.name}:</strong> {currentLevelInfo.desc}
                 </div>
@@ -690,7 +676,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
 
               {/* Primary Motivation */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 8 }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 8 }}>
                   Primary Motivation
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
@@ -708,10 +694,10 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                         onClick={() => setSettings(s => ({ ...s, learningGoal: mot.id }))}
                         style={{
                           padding: '10px 12px',
-                          borderRadius: 8,
-                          background: isSelected ? 'rgba(6, 182, 212, 0.2)' : 'rgba(255, 255, 255, 0.04)',
-                          border: isSelected ? '1px solid #06b6d4' : '1px solid var(--border-subtle)',
-                          color: isSelected ? '#ffffff' : 'var(--text-secondary)',
+                          borderRadius: 2,
+                          background: isSelected ? 'var(--paper-3)' : 'var(--paper-2)',
+                          border: isSelected ? '1px solid var(--blue)' : '1px solid var(--border-subtle)',
+                          color: isSelected ? 'var(--ink)' : 'var(--text-secondary)',
                           fontSize: '0.82rem',
                           fontWeight: 600,
                           cursor: 'pointer',
@@ -731,9 +717,9 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
           <div className="glass-panel" style={{ padding: '28px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Award size={22} color="#f59e0b" />
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#ffffff' }}>
-                  Achievements & Learning Trophies
+                <Award size={22} color="var(--gold)" />
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--ink)' }}>
+                  Achievements
                 </h2>
               </div>
               <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
@@ -749,9 +735,9 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                     key={ach.id}
                     style={{
                       padding: '16px',
-                      borderRadius: 14,
-                      background: ach.unlocked ? 'rgba(245, 158, 11, 0.08)' : 'rgba(255, 255, 255, 0.02)',
-                      border: ach.unlocked ? '1px solid rgba(245, 158, 11, 0.3)' : '1px solid var(--border-subtle)',
+                      borderRadius: 2,
+                      background: ach.unlocked ? 'var(--gold-wash)' : 'transparent',
+                      border: ach.unlocked ? '1px solid var(--gold)' : '1px solid var(--rule)',
                       display: 'flex',
                       alignItems: 'center',
                       gap: 14,
@@ -761,24 +747,24 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                     <div style={{
                       width: 46,
                       height: 46,
-                      borderRadius: 12,
-                      background: ach.unlocked ? 'linear-gradient(135deg, #f59e0b, #d97706)' : 'rgba(255, 255, 255, 0.05)',
+                      borderRadius: 2,
+                      background: ach.unlocked ? 'var(--gold)' : 'var(--paper-3)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      color: ach.unlocked ? '#ffffff' : 'var(--text-muted)',
-                      boxShadow: ach.unlocked ? '0 0 15px rgba(245, 158, 11, 0.35)' : 'none'
+                      color: ach.unlocked ? 'var(--ink)' : 'var(--text-muted)',
+                      boxShadow: 'none'
                     }}>
                       <Icon size={22} />
                     </div>
                     <div style={{ flex: 1 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontWeight: 700, fontSize: '0.92rem', color: ach.unlocked ? '#ffffff' : 'var(--text-secondary)' }}>
+                        <span style={{ fontWeight: 600, fontSize: '0.92rem', color: ach.unlocked ? 'var(--ink)' : 'var(--text-secondary)' }}>
                           {ach.title}
                         </span>
                         {ach.unlocked && (
-                          <span style={{ fontSize: '0.65rem', background: 'rgba(16, 185, 129, 0.2)', color: '#10b981', padding: '2px 6px', borderRadius: 6, fontWeight: 700 }}>
-                            UNLOCKED
+                          <span style={{ fontSize: '0.65rem', background: 'var(--green-wash)', color: 'var(--green)', padding: '2px 6px', borderRadius: 6, fontWeight: 600 }}>
+                            unlocked
                           </span>
                         )}
                       </div>
@@ -801,13 +787,13 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
           <div className="glass-panel" style={{ padding: '28px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Cpu size={22} color="#6366f1" />
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#ffffff' }}>
-                  AI Intelligence Engine & Cloud Provider
+                <Cpu size={22} color="var(--accent)" />
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--ink)' }}>
+                  AI provider
                 </h2>
               </div>
-              <span style={{ fontSize: '0.8rem', color: '#10b981', display: 'flex', alignItems: 'center', gap: 5 }}>
-                <CheckCircle2 size={15} /> Active: {settings.provider.toUpperCase()}
+              <span style={{ fontSize: '0.8rem', color: 'var(--green)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                <CheckCircle2 size={15} /> Active: <span style={{ textTransform: 'capitalize' }}>{settings.provider}</span>
               </span>
             </div>
 
@@ -819,7 +805,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                   badge: 'Ultra-Fast',
                   badgeIcon: ZapIcon,
                   desc: 'Llama 3.3 70B & Mixtral. Ideal for instant real-time speech dialogue.', 
-                  color: '#f97316',
+                  color: 'var(--gold)',
                   models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768', 'gemma2-9b-it']
                 },
                 { 
@@ -828,7 +814,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                   badge: 'High Reasoning',
                   badgeIcon: Brain,
                   desc: 'GPT-4o Mini & GPT-4o. Superb nuance, deep idioms, and structured grammar.', 
-                  color: '#10b981',
+                  color: 'var(--green)',
                   models: ['gpt-4o-mini', 'gpt-4o', 'gpt-3.5-turbo']
                 },
                 { 
@@ -837,7 +823,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                   badge: 'Multimodal Fast',
                   badgeIcon: Sparkles,
                   desc: 'Gemini 2.0 Flash & Gemini 1.5 Pro. High intelligence with massive context.', 
-                  color: '#3b82f6',
+                  color: 'var(--blue)',
                   models: ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro']
                 },
                 { 
@@ -846,7 +832,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                   badge: 'Private & Offline',
                   badgeIcon: Monitor,
                   desc: 'Run Llama 3 locally via Ollama or custom OpenAI-compatible server.', 
-                  color: '#8b5cf6',
+                  color: 'var(--blue)',
                   models: ['llama3', 'mistral', 'deepseek-r1']
                 },
               ].map(prov => {
@@ -876,8 +862,8 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                     }}
                     style={{
                       padding: '20px',
-                      borderRadius: 14,
-                      background: isSelected ? 'rgba(99, 102, 241, 0.18)' : 'rgba(255, 255, 255, 0.03)',
+                      borderRadius: 2,
+                      background: isSelected ? 'var(--paper-3)' : 'var(--paper-2)',
                       border: isSelected ? `2px solid ${prov.color}` : '1px solid var(--border-subtle)',
                       cursor: 'pointer',
                       transition: 'all 0.2s ease',
@@ -885,19 +871,19 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                      <span style={{ fontWeight: 800, fontSize: '1.05rem', color: isSelected ? '#ffffff' : '#cbd5e1' }}>
+                      <span style={{ fontWeight: 600, fontSize: '1.05rem', color: isSelected ? 'var(--ink)' : 'var(--ink-2)' }}>
                         {prov.name}
                       </span>
                       {isSelected && (
                         <div style={{ width: 20, height: 20, borderRadius: '50%', background: prov.color, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <Check size={12} color="#ffffff" />
+                          <Check size={12} color="var(--paper)" />
                         </div>
                       )}
                     </div>
                     <div style={{
                       display: 'inline-block',
                       fontSize: '0.72rem',
-                      fontWeight: 700,
+                      fontWeight: 600,
                       color: prov.color,
                       background: `${prov.color}20`,
                       padding: '2px 8px',
@@ -919,16 +905,16 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
           {/* Model Selection & API Keys Card */}
           <div className="glass-panel" style={{ padding: '28px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
-              <Key size={22} color="#f59e0b" />
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#ffffff' }}>
-                Model & Credentials Configuration
+              <Key size={22} color="var(--gold)" />
+              <h2 style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--ink)' }}>
+                Model and API key
               </h2>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20, marginBottom: 24 }}>
               {/* Model Selector Dropdown */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 8 }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 8 }}>
                   Target AI Model
                 </label>
                 {settings.provider !== 'builtin' && (
@@ -943,7 +929,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                           [s.provider]: { apiKey: s.apiKey, model: e.target.value }
                         }
                       }))}
-                      style={{ width: '100%', padding: '12px 14px', background: '#0f172a', border: '1px solid var(--border-subtle)', borderRadius: 10, color: '#ffffff', fontSize: '0.92rem' }}
+                      style={{ width: '100%', padding: '12px 14px', background: 'var(--paper-raised)', border: '1px solid var(--border-subtle)', borderRadius: 2, color: 'var(--ink)', fontSize: '0.92rem' }}
                     >
                       {settings.model && !availableModels.includes(settings.model) && (
                         <option value={settings.model}>{settings.model} (saved selection)</option>
@@ -952,7 +938,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                       {!availableModels.length && !settings.model && <option value="">No models loaded</option>}
                     </select>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 7 }}>
-                      <span style={{ fontSize: '0.75rem', color: modelsError ? '#f87171' : 'var(--text-muted)' }}>
+                      <span style={{ fontSize: '0.75rem', color: modelsError ? 'var(--accent-ink)' : 'var(--text-muted)' }}>
                         {isLoadingModels ? 'Fetching models…' : modelsError || `${availableModels.length} models available`}
                       </span>
                       <button
@@ -978,7 +964,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                           }
                         }}
                         disabled={isLoadingModels}
-                        style={{ background: 'transparent', border: 'none', color: '#a5b4fc', cursor: isLoadingModels ? 'wait' : 'pointer', fontSize: '0.75rem' }}
+                        style={{ background: 'transparent', border: 'none', color: 'var(--accent-ink)', cursor: isLoadingModels ? 'wait' : 'pointer', fontSize: '0.75rem' }}
                       >
                         Refresh models
                       </button>
@@ -987,7 +973,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 )}
 
                 {settings.provider === 'builtin' && (
-                  <div style={{ padding: '12px 14px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: 10, color: '#fca5a5', fontSize: '0.92rem' }}>
+                  <div style={{ padding: '12px 14px', background: 'var(--accent-wash)', border: '1px solid var(--accent)', borderRadius: 2, color: 'var(--accent-ink)', fontSize: '0.92rem' }}>
                     Scripted replies are disabled. Select an AI provider and configure its API key below.
                   </div>
                 )}
@@ -997,21 +983,21 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               {settings.provider !== 'builtin' && (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 600, color: '#cbd5e1' }}>
+                    <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)' }}>
                       {settings.provider === 'custom' ? 'Local Ollama Endpoint URL' : `${settings.provider.toUpperCase()} API Key`}
                     </label>
                     {settings.provider === 'groq' && (
-                      <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" style={{ fontSize: '0.75rem', color: '#f97316', display: 'flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}>
+                      <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" style={{ fontSize: '0.75rem', color: 'var(--gold)', display: 'flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}>
                         Get Free Key <ExternalLink size={12} />
                       </a>
                     )}
                     {settings.provider === 'openai' && (
-                      <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer" style={{ fontSize: '0.75rem', color: '#10b981', display: 'flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}>
+                      <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer" style={{ fontSize: '0.75rem', color: 'var(--green)', display: 'flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}>
                         Get OpenAI Key <ExternalLink size={12} />
                       </a>
                     )}
                     {settings.provider === 'gemini' && (
-                      <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer" style={{ fontSize: '0.75rem', color: '#38bdf8', display: 'flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}>
+                      <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer" style={{ fontSize: '0.75rem', color: 'var(--blue)', display: 'flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}>
                         Get Gemini Key <ExternalLink size={12} />
                       </a>
                     )}
@@ -1023,7 +1009,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                       value={settings.customEndpoint}
                       onChange={e => setSettings(s => ({ ...s, customEndpoint: e.target.value }))}
                       placeholder="http://localhost:11434/v1"
-                      style={{ width: '100%', padding: '12px 14px', background: 'var(--bg-input)', border: '1px solid var(--border-subtle)', borderRadius: 10, color: '#ffffff', fontSize: '0.92rem' }}
+                      style={{ width: '100%', padding: '12px 14px', background: 'var(--bg-input)', border: '1px solid var(--border-subtle)', borderRadius: 2, color: 'var(--ink)', fontSize: '0.92rem' }}
                     />
                   ) : (
                     <div style={{ position: 'relative' }}>
@@ -1048,8 +1034,8 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                           padding: '12px 42px 12px 14px',
                           background: 'var(--bg-input)',
                           border: '1px solid var(--border-subtle)',
-                          borderRadius: 10,
-                          color: '#ffffff',
+                          borderRadius: 2,
+                          color: 'var(--ink)',
                           fontSize: '0.92rem'
                         }}
                       />
@@ -1096,7 +1082,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                   className="btn-secondary"
                   style={{ gap: 8 }}
                 >
-                  <Activity size={16} color={isTesting ? '#f59e0b' : '#38bdf8'} />
+                  <Activity size={16} color={isTesting ? 'var(--gold)' : 'var(--blue)'} />
                   {isTesting ? 'Testing Connection...' : 'Test AI Connection'}
                 </button>
 
@@ -1106,10 +1092,10 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                     alignItems: 'center',
                     gap: 8,
                     padding: '8px 14px',
-                    borderRadius: 10,
-                    background: testResult.success ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                    border: `1px solid ${testResult.success ? 'rgba(16, 185, 129, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
-                    color: testResult.success ? '#4ade80' : '#f87171',
+                    borderRadius: 2,
+                    background: testResult.success ? 'var(--green-wash)' : 'var(--accent-wash)',
+                    border: `1px solid ${testResult.success ? 'var(--green)' : 'var(--accent)'}`,
+                    color: testResult.success ? 'var(--green)' : 'var(--accent-ink)',
                     fontSize: '0.85rem',
                     fontWeight: 600
                   }}>
@@ -1124,16 +1110,16 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
           {/* AI Tutor Pedagogical Behavior & Persona */}
           <div className="glass-panel" style={{ padding: '28px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
-              <Sliders size={22} color="#8b5cf6" />
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#ffffff' }}>
-                AI Tutor Persona & Correction Strictness
+              <Sliders size={22} color="var(--blue)" />
+              <h2 style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--ink)' }}>
+                Tutor style
               </h2>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 24 }}>
               {/* Tutor Persona */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 10 }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 10 }}>
                   Tutor Persona & Tone
                 </label>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -1150,9 +1136,9 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                         onClick={() => setSettings(s => ({ ...s, tutorPersona: p.id }))}
                         style={{
                           padding: '12px 16px',
-                          borderRadius: 10,
-                          background: isSelected ? 'rgba(139, 92, 246, 0.2)' : 'rgba(255, 255, 255, 0.03)',
-                          border: isSelected ? '1px solid #8b5cf6' : '1px solid var(--border-subtle)',
+                          borderRadius: 2,
+                          background: isSelected ? 'var(--paper-3)' : 'var(--paper-2)',
+                          border: isSelected ? '1px solid var(--blue)' : '1px solid var(--border-subtle)',
                           cursor: 'pointer',
                           display: 'flex',
                           justifyContent: 'space-between',
@@ -1160,10 +1146,10 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                         }}
                       >
                         <div>
-                          <div style={{ fontWeight: 700, fontSize: '0.9rem', color: isSelected ? '#ffffff' : '#e2e8f0', display: 'flex', alignItems: 'center', gap: 7 }}><p.icon size={15} />{p.name}</div>
+                          <div style={{ fontWeight: 600, fontSize: '0.9rem', color: isSelected ? 'var(--ink)' : 'var(--ink-2)', display: 'flex', alignItems: 'center', gap: 7 }}><p.icon size={15} />{p.name}</div>
                           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{p.desc}</div>
                         </div>
-                        {isSelected && <Check size={16} color="#8b5cf6" />}
+                        {isSelected && <Check size={16} color="var(--blue)" />}
                       </div>
                     );
                   })}
@@ -1172,14 +1158,14 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
 
               {/* Correction Strictness & Temperature */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 10 }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 10 }}>
                   Grammar Correction Strictness
                 </label>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 20 }}>
                   {[
-                    { id: 'gentle', name: 'Gentle (Fluency First)', icon: Circle, color: '#22c55e', desc: 'Only fixes major blockers, prioritizes conversational flow' },
-                    { id: 'balanced', name: 'Balanced (Recommended)', icon: CircleDot, color: '#eab308', desc: 'Fixes noticeable errors + offers natural native alternatives' },
-                    { id: 'strict', name: 'Strict (Academic Perfection)', icon: AlertCircle, color: '#ef4444', desc: 'Meticulously catches every preposition, idiom & tense slip' },
+                    { id: 'gentle', name: 'Gentle (Fluency First)', icon: Circle, color: 'var(--green)', desc: 'Only fixes major blockers, prioritizes conversational flow' },
+                    { id: 'balanced', name: 'Balanced (Recommended)', icon: CircleDot, color: 'var(--gold)', desc: 'Fixes noticeable errors + offers natural native alternatives' },
+                    { id: 'strict', name: 'Strict (Academic Perfection)', icon: AlertCircle, color: 'var(--accent)', desc: 'Meticulously catches every preposition, idiom & tense slip' },
                   ].map(st => {
                     const isSelected = settings.correctionStrictness === st.id;
                     return (
@@ -1188,9 +1174,9 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                         onClick={() => setSettings(s => ({ ...s, correctionStrictness: st.id as any }))}
                         style={{
                           padding: '12px 16px',
-                          borderRadius: 10,
-                          background: isSelected ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255, 255, 255, 0.03)',
-                          border: isSelected ? '1px solid #6366f1' : '1px solid var(--border-subtle)',
+                          borderRadius: 2,
+                          background: isSelected ? 'var(--paper-3)' : 'var(--paper-2)',
+                          border: isSelected ? '1px solid var(--accent)' : '1px solid var(--border-subtle)',
                           cursor: 'pointer',
                           display: 'flex',
                           justifyContent: 'space-between',
@@ -1198,10 +1184,10 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                         }}
                       >
                         <div>
-                          <div style={{ fontWeight: 700, fontSize: '0.9rem', color: isSelected ? '#ffffff' : '#e2e8f0', display: 'flex', alignItems: 'center', gap: 7 }}><st.icon size={15} color={st.color} />{st.name}</div>
+                          <div style={{ fontWeight: 600, fontSize: '0.9rem', color: isSelected ? 'var(--ink)' : 'var(--ink-2)', display: 'flex', alignItems: 'center', gap: 7 }}><st.icon size={15} color={st.color} />{st.name}</div>
                           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{st.desc}</div>
                         </div>
-                        {isSelected && <Check size={16} color="#6366f1" />}
+                        {isSelected && <Check size={16} color="var(--accent)" />}
                       </div>
                     );
                   })}
@@ -1210,8 +1196,8 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 {/* Creativity / Temperature Slider */}
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#cbd5e1' }}>AI Creativity / Temperature</span>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#a5b4fc' }}>{settings.temperature ?? 0.7}</span>
+                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)' }}>AI Creativity / Temperature</span>
+                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--accent-ink)' }}>{settings.temperature ?? 0.7}</span>
                   </div>
                   <input
                     type="range"
@@ -1220,7 +1206,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                     step="0.1"
                     value={settings.temperature ?? 0.7}
                     onChange={e => setSettings(s => ({ ...s, temperature: parseFloat(e.target.value) }))}
-                    style={{ width: '100%', accentColor: '#6366f1', cursor: 'pointer' }}
+                    style={{ width: '100%', accentColor: 'var(--accent)', cursor: 'pointer' }}
                   />
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
                     <span>0.2 (Predictable & Strict)</span>
@@ -1240,9 +1226,9 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
           <div className="glass-panel" style={{ padding: '28px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Volume2 size={22} color="#06b6d4" />
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#ffffff' }}>
-                  Text-to-Speech Engine & Accent Customization
+                <Volume2 size={22} color="var(--blue)" />
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--ink)' }}>
+                  Voice and accent
                 </h2>
               </div>
               <button
@@ -1255,36 +1241,30 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               </button>
             </div>
 
-            {/* Accent Cards */}
+            {/* Accent / variant Cards */}
             <div style={{ marginBottom: 24 }}>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 10 }}>
-                Target English Accent
+              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 10 }}>
+                Target {language?.name ?? 'Language'} Variant
               </label>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
-                {[
-                  { code: 'US', name: 'American English', desc: 'Standard General American' },
-                  { code: 'UK', name: 'British English', desc: 'Received Pronunciation (RP)' },
-                  { code: 'AU', name: 'Australian English', desc: 'Casual Australian cadence' },
-                  { code: 'CA', name: 'Canadian English', desc: 'North American clarity' },
-                  { code: 'IN', name: 'Indian English', desc: 'Global subcontinental cadence' }
-                ].map(acc => {
-                  const isSelected = settings.voiceAccent === acc.code;
+                {(language?.variants ?? []).map(acc => {
+                  const isSelected = settings.voiceVariant === acc.code;
                   return (
                     <div
                       key={acc.code}
-                      onClick={() => setSettings(s => ({ ...s, voiceAccent: acc.code as any }))}
+                      onClick={() => setSettings(s => ({ ...s, voiceVariant: acc.code }))}
                       style={{
                         padding: '16px',
-                        borderRadius: 12,
-                        background: isSelected ? 'rgba(6, 182, 212, 0.2)' : 'rgba(255, 255, 255, 0.03)',
-                        border: isSelected ? '2px solid #06b6d4' : '1px solid var(--border-subtle)',
+                        borderRadius: 2,
+                        background: isSelected ? 'var(--paper-3)' : 'var(--paper-2)',
+                        border: isSelected ? '2px solid var(--blue)' : '1px solid var(--border-subtle)',
                         cursor: 'pointer',
                         transition: 'all 0.15s ease'
                       }}
                     >
-                      <Globe size={24} color={isSelected ? '#06b6d4' : 'var(--text-muted)'} style={{ marginBottom: 8 }} />
-                      <div style={{ fontWeight: 700, fontSize: '0.92rem', color: isSelected ? '#ffffff' : '#e2e8f0' }}>{acc.name}</div>
-                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{acc.desc}</div>
+                      <Globe size={24} color={isSelected ? 'var(--blue)' : 'var(--text-muted)'} style={{ marginBottom: 8 }} />
+                      <div style={{ fontWeight: 600, fontSize: '0.92rem', color: isSelected ? 'var(--ink)' : 'var(--ink-2)' }}>{acc.label}</div>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{acc.description}</div>
                     </div>
                   );
                 })}
@@ -1294,17 +1274,17 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
             {/* Browser Installed Voice Override */}
             {availableVoices.length > 0 && (
               <div style={{ marginBottom: 24 }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#cbd5e1', marginBottom: 8 }}>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 8 }}>
                   Specific System Synthesis Voice (Optional)
                 </label>
                 <select
                   value={settings.preferredVoiceName || ''}
                   onChange={e => setSettings(s => ({ ...s, preferredVoiceName: e.target.value }))}
-                  style={{ width: '100%', padding: '12px 14px', background: '#0f172a', border: '1px solid var(--border-subtle)', borderRadius: 10, color: '#ffffff', fontSize: '0.92rem' }}
+                  style={{ width: '100%', padding: '12px 14px', background: 'var(--paper-raised)', border: '1px solid var(--border-subtle)', borderRadius: 2, color: 'var(--ink)', fontSize: '0.92rem' }}
                 >
                   <option value="">Auto-select natural voice based on accent</option>
                   {availableVoices.map(v => (
-                    <option key={v.name} value={v.name} style={{ background: '#0f172a', color: '#ffffff' }}>
+                    <option key={v.name} value={v.name} style={{ background: 'var(--paper-raised)', color: 'var(--ink)' }}>
                       {v.name} ({v.lang})
                     </option>
                   ))}
@@ -1317,8 +1297,8 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               {/* Voice Speed */}
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#cbd5e1' }}>Speech Playback Rate</span>
-                  <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#06b6d4' }}>{settings.voiceSpeed}x</span>
+                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)' }}>Speech Playback Rate</span>
+                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--blue)' }}>{settings.voiceSpeed}x</span>
                 </div>
                 <input
                   type="range"
@@ -1327,7 +1307,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                   step="0.05"
                   value={settings.voiceSpeed}
                   onChange={e => setSettings(s => ({ ...s, voiceSpeed: parseFloat(e.target.value) }))}
-                  style={{ width: '100%', accentColor: '#06b6d4', cursor: 'pointer' }}
+                  style={{ width: '100%', accentColor: 'var(--blue)', cursor: 'pointer' }}
                 />
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
                   <span>0.6x (Beginner Slow)</span>
@@ -1339,8 +1319,8 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               {/* Voice Pitch */}
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#cbd5e1' }}>Voice Pitch Tone</span>
-                  <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#06b6d4' }}>{settings.voicePitch ?? 1.0}</span>
+                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)' }}>Voice Pitch Tone</span>
+                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--blue)' }}>{settings.voicePitch ?? 1.0}</span>
                 </div>
                 <input
                   type="range"
@@ -1349,7 +1329,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                   step="0.05"
                   value={settings.voicePitch ?? 1.0}
                   onChange={e => setSettings(s => ({ ...s, voicePitch: parseFloat(e.target.value) }))}
-                  style={{ width: '100%', accentColor: '#06b6d4', cursor: 'pointer' }}
+                  style={{ width: '100%', accentColor: 'var(--blue)', cursor: 'pointer' }}
                 />
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
                   <span>0.8 (Deeper)</span>
@@ -1366,9 +1346,9 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 onClick={() => setSettings(s => ({ ...s, autoPlayVoice: !s.autoPlayVoice }))}
                 style={{
                   padding: '16px',
-                  borderRadius: 12,
-                  background: settings.autoPlayVoice ? 'rgba(16, 185, 129, 0.15)' : 'rgba(255, 255, 255, 0.03)',
-                  border: settings.autoPlayVoice ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid var(--border-subtle)',
+                  borderRadius: 2,
+                  background: settings.autoPlayVoice ? 'var(--green-wash)' : 'var(--paper-2)',
+                  border: settings.autoPlayVoice ? '1px solid var(--green)' : '1px solid var(--rule)',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
@@ -1376,19 +1356,19 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 }}
               >
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#ffffff' }}>Auto-Speak AI Responses</div>
+                  <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--ink)' }}>Auto-Speak AI Responses</div>
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Automatically reads replies using TTS</div>
                 </div>
                 <div style={{
                   width: 22,
                   height: 22,
                   borderRadius: 6,
-                  background: settings.autoPlayVoice ? '#10b981' : 'rgba(255, 255, 255, 0.1)',
+                  background: settings.autoPlayVoice ? 'var(--green)' : 'var(--paper-3)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center'
                 }}>
-                  {settings.autoPlayVoice && <Check size={14} color="#ffffff" />}
+                  {settings.autoPlayVoice && <Check size={14} color="var(--paper)" />}
                 </div>
               </div>
 
@@ -1397,9 +1377,9 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 onClick={() => setSettings(s => ({ ...s, soundEffects: !s.soundEffects }))}
                 style={{
                   padding: '16px',
-                  borderRadius: 12,
-                  background: settings.soundEffects ? 'rgba(99, 102, 241, 0.15)' : 'rgba(255, 255, 255, 0.03)',
-                  border: settings.soundEffects ? '1px solid rgba(99, 102, 241, 0.35)' : '1px solid var(--border-subtle)',
+                  borderRadius: 2,
+                  background: settings.soundEffects ? 'var(--paper-3)' : 'var(--paper-2)',
+                  border: settings.soundEffects ? '1px solid var(--ink)' : '1px solid var(--rule)',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
@@ -1407,19 +1387,19 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 }}
               >
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#ffffff' }}>Interactive Audio Chimes</div>
+                  <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--ink)' }}>Interactive Audio Chimes</div>
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Play subtle feedback chimes on milestones</div>
                 </div>
                 <div style={{
                   width: 22,
                   height: 22,
                   borderRadius: 6,
-                  background: settings.soundEffects ? '#6366f1' : 'rgba(255, 255, 255, 0.1)',
+                  background: settings.soundEffects ? 'var(--accent)' : 'var(--paper-3)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center'
                 }}>
-                  {settings.soundEffects && <Check size={14} color="#ffffff" />}
+                  {settings.soundEffects && <Check size={14} color="var(--paper)" />}
                 </div>
               </div>
             </div>
@@ -1432,9 +1412,9 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
           <div className="glass-panel" style={{ padding: '28px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
-              <Database size={22} color="#10b981" />
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#ffffff' }}>
-                Data Management, Backups & Reset
+              <Database size={22} color="var(--green)" />
+              <h2 style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--ink)' }}>
+                Backups and reset
               </h2>
             </div>
 
@@ -1442,8 +1422,8 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               {/* Export Data */}
               <div style={{
                 padding: '24px',
-                borderRadius: 14,
-                background: 'rgba(255, 255, 255, 0.02)',
+                borderRadius: 2,
+                background: 'transparent',
                 border: '1px solid var(--border-subtle)',
                 display: 'flex',
                 flexDirection: 'column',
@@ -1451,8 +1431,8 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                    <Download size={20} color="#38bdf8" />
-                    <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#ffffff' }}>
+                    <Download size={20} color="var(--blue)" />
+                    <h3 style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--ink)' }}>
                       Export Learning Backup
                     </h3>
                   </div>
@@ -1473,17 +1453,17 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               {/* Reset Data */}
               <div style={{
                 padding: '24px',
-                borderRadius: 14,
-                background: 'rgba(239, 68, 68, 0.04)',
-                border: '1px solid rgba(239, 68, 68, 0.2)',
+                borderRadius: 2,
+                background: 'var(--accent-wash)',
+                border: '1px solid var(--accent)',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between'
               }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-                    <RotateCcw size={20} color="#f87171" />
-                    <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#f87171' }}>
+                    <RotateCcw size={20} color="var(--accent-ink)" />
+                    <h3 style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--accent-ink)' }}>
                       Reset Learning Progress
                     </h3>
                   </div>

@@ -1,25 +1,34 @@
 import React, { useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { 
-  fetchRoadmap, 
+  fetchLanguages,
+  fetchCourse, 
   fetchProgress, 
   fetchModes, 
+  fetchReview,
+  fetchSolvedItems,
+  fetchSettings,
+  saveSettings,
   completeLesson, 
-  setCEFRLevel 
+  setCEFRLevel,
+  recordAttempt
 } from './services/api';
 import { 
   ICEFRLevel, 
-  IUserProgress, 
+  IEnrollment, 
   ILesson, 
   CEFR,
+  ILanguage,
+  INativeLanguage,
   IRoleplayScenario, 
   ICharacter, 
   IDebateTopic, 
   ICallContact, 
   ISentenceExercise 
 } from './types';
-import { Navbar } from './components/Navbar';
+import { Navbar, MODE_TABS } from './components/Navbar';
 import { RoadmapView } from './components/RoadmapView';
+import { ReviewView } from './components/ReviewView';
 import { ChatView } from './components/ChatView';
 import { RoleplayView } from './components/RoleplayView';
 import { CharactersView } from './components/CharactersView';
@@ -28,15 +37,34 @@ import { CallView } from './components/CallView';
 import { SentenceMasterView } from './components/SentenceMasterView';
 import { VocabBankView } from './components/VocabBankView';
 import { MistakesView } from './components/MistakesView';
+import { LessonView } from './components/LessonView';
 import { SettingsProfileView } from './components/SettingsProfileView';
-import { SettingsModal } from './components/SettingsModal';
+import { speechService } from './services/speech';
+
+function pickLanguage(override: string | undefined, stored: string | undefined, list: ILanguage[]): string {
+  for (const candidate of [override, stored, list[0]?.code, 'en']) {
+    if (candidate && list.some(language => language.code === candidate)) return candidate;
+  }
+  return 'en';
+}
+
+// Keep the learner's chosen voice only when the course supports it.
+function variantFor(language: ILanguage | undefined, preferred: string | undefined): string | undefined {
+  if (!language) return preferred;
+  return language.variants.some(variant => variant.code === preferred) ? preferred : language.defaultVariant;
+}
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('roadmap');
+  const [languages, setLanguages] = useState<ILanguage[]>([]);
+  const [activeLanguage, setActiveLanguage] = useState<string>('en');
   const [roadmapLevels, setRoadmapLevels] = useState<ICEFRLevel[]>([]);
-  const [progress, setProgress] = useState<IUserProgress | null>(null);
+  const [progress, setProgress] = useState<IEnrollment | null>(null);
   const [selectedLesson, setSelectedLesson] = useState<ILesson | null>(null);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [nativeLanguage, setNativeLanguage] = useState<string>('es');
+  const [nativeLanguages, setNativeLanguages] = useState<INativeLanguage[]>([]);
+  const [dueCount, setDueCount] = useState(0);
+  const [supportsModes, setSupportsModes] = useState(true);
 
   // Modes Data
   const [scenarios, setScenarios] = useState<IRoleplayScenario[]>([]);
@@ -44,21 +72,45 @@ export const App: React.FC = () => {
   const [debates, setDebates] = useState<IDebateTopic[]>([]);
   const [callContacts, setCallContacts] = useState<ICallContact[]>([]);
   const [sentenceExercises, setSentenceExercises] = useState<ISentenceExercise[]>([]);
+  const [solvedSentenceIds, setSolvedSentenceIds] = useState<string[]>([]);
+
+  const activeLanguageInfo = languages.find(language => language.code === activeLanguage);
+  const languageName = activeLanguageInfo?.name ?? 'English';
 
   useEffect(() => {
-    loadInitialData();
+    void loadInitialData();
   }, []);
 
-  const loadInitialData = async () => {
+  const loadInitialData = async (languageOverride?: string) => {
     try {
-      const [roadmapData, progressData, modesData] = await Promise.all([
-        fetchRoadmap(),
-        fetchProgress(),
-        fetchModes()
+      const [{ languages: languageList, nativeLanguages: nativeLanguageList }, settingsData] = await Promise.all([
+        fetchLanguages(),
+        fetchSettings()
+      ]);
+      const languageCode = pickLanguage(languageOverride, settingsData.activeLanguage, languageList);
+      const languageInfo = languageList.find(language => language.code === languageCode);
+
+      const [courseData, progressData, modesData, reviewData, solvedItems] = await Promise.all([
+        fetchCourse(languageCode),
+        fetchProgress(languageCode),
+        fetchModes(languageCode),
+        fetchReview(languageCode),
+        fetchSolvedItems(languageCode, 'exercise')
       ]);
 
-      setRoadmapLevels(roadmapData.levels);
+      speechService.applySettings(settingsData);
+      speechService.setLanguage(languageCode, variantFor(languageInfo, settingsData.voiceVariant));
+
+      setLanguages(languageList);
+      setNativeLanguages(nativeLanguageList);
+      setActiveLanguage(languageCode);
+      setRoadmapLevels(courseData.levels);
       setProgress(progressData);
+      setNativeLanguage(settingsData.nativeLanguage || 'es');
+      setDueCount(reviewData.dueCount);
+      setSolvedSentenceIds(solvedItems.filter(id => modesData.sentenceExercises.some(exercise => exercise.id === id)));
+      setSupportsModes(modesData.supported);
+      setActiveTab(current => (!modesData.supported && MODE_TABS.has(current) ? 'roadmap' : current));
 
       setScenarios(modesData.scenarios);
       setCharacters(modesData.characters);
@@ -70,14 +122,43 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleStartLesson = (lesson: ILesson, level: CEFR) => {
+  const handleLanguageChange = async (code: string) => {
+    const language = languages.find(item => item.code === code);
+    if (!language) return;
+
+    // Keep the chosen voice only when the new course supports it.
+    const variant = variantFor(language, speechService.variant);
+
+    setActiveLanguage(code);
+    setSelectedLesson(null);
+    speechService.setLanguage(code, variant);
+
+    try {
+      await saveSettings({ activeLanguage: code, voiceVariant: variant });
+      await loadInitialData(code);
+    } catch (e) {
+      console.error('Failed to switch language:', e);
+    }
+  };
+
+  const handleTabChange = (tab: string) => {
+    if (tab !== 'chat') setSelectedLesson(null);
+    setActiveTab(tab);
+  };
+
+  const handleStartLesson = (lesson: ILesson) => {
+    setSelectedLesson(lesson);
+    setActiveTab('lesson');
+  };
+
+  const handlePractiseWithTutor = (lesson: ILesson) => {
     setSelectedLesson(lesson);
     setActiveTab('chat');
   };
 
   const handleLevelChange = async (level: CEFR) => {
     try {
-      await setCEFRLevel(level);
+      await setCEFRLevel(activeLanguage, level);
       setProgress(prev => prev ? { ...prev, cefrLevel: level } : null);
       confetti({
         particleCount: 80,
@@ -91,7 +172,7 @@ export const App: React.FC = () => {
 
   const handleLessonCompleted = async (lessonId: string) => {
     try {
-      const updated = await completeLesson(lessonId);
+      const updated = await completeLesson(activeLanguage, lessonId);
       setProgress(updated);
       confetti({
         particleCount: 100,
@@ -103,13 +184,22 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleExerciseCompleted = (xpReward: number) => {
-    setProgress(prev => prev ? { ...prev, xp: prev.xp + xpReward } : null);
-    confetti({
-      particleCount: 40,
-      spread: 50,
-      origin: { y: 0.7 }
-    });
+  // Exercise answers are stored server-side so XP and review schedules survive a reload.
+  const handleAttempt = async (itemId: string, correct: boolean) => {
+    try {
+      const result = await recordAttempt({ language: activeLanguage, kind: 'exercise', itemId, correct });
+      setProgress(result.progress);
+      if (correct) setSolvedSentenceIds(current => current.includes(itemId) ? current : [...current, itemId]);
+      if (correct) {
+        confetti({
+          particleCount: 40,
+          spread: 50,
+          origin: { y: 0.7 }
+        });
+      }
+    } catch (e) {
+      console.error(e);
+    }
   };
 
   return (
@@ -117,10 +207,14 @@ export const App: React.FC = () => {
       {/* Top Navbar */}
       <Navbar
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={handleTabChange}
         progress={progress}
+        languages={languages}
+        activeLanguage={activeLanguage}
+        dueCount={dueCount}
+        supportsModes={supportsModes}
+        onSelectLanguage={handleLanguageChange}
         onSelectLevel={handleLevelChange}
-        onOpenSettings={() => setActiveTab('settings')}
       />
 
       {/* Main Content Area */}
@@ -129,8 +223,33 @@ export const App: React.FC = () => {
           <RoadmapView
             levels={roadmapLevels}
             progress={progress}
+            languageName={languageName}
             onStartLesson={handleStartLesson}
-            onSetLevel={handleLevelChange}
+          />
+        )}
+
+        {activeTab === 'lesson' && selectedLesson && (
+          <LessonView
+            lesson={selectedLesson}
+            language={activeLanguage}
+            nativeLanguage={nativeLanguage}
+            onProgress={setProgress}
+            onComplete={handleLessonCompleted}
+            onPractiseWithTutor={handlePractiseWithTutor}
+            onExit={() => {
+              setSelectedLesson(null);
+              setActiveTab('roadmap');
+            }}
+          />
+        )}
+
+        {activeTab === 'review' && (
+          <ReviewView
+            language={activeLanguage}
+            nativeLanguage={nativeLanguage}
+            onProgress={setProgress}
+            onDueChange={setDueCount}
+            onGoToRoadmap={() => setActiveTab('roadmap')}
           />
         )}
 
@@ -138,7 +257,10 @@ export const App: React.FC = () => {
           <ChatView
             initialLesson={selectedLesson}
             currentLevel={progress?.cefrLevel || 'A1'}
+            language={activeLanguage}
+            languageName={languageName}
             onLessonCompleted={handleLessonCompleted}
+            onLessonClosed={() => setSelectedLesson(null)}
             onRefreshProgress={loadInitialData}
           />
         )}
@@ -179,35 +301,33 @@ export const App: React.FC = () => {
           <SentenceMasterView
             exercises={sentenceExercises}
             currentLevel={progress?.cefrLevel || 'A1'}
-            onExerciseCompleted={handleExerciseCompleted}
+            solvedIds={solvedSentenceIds}
+            onAttempt={handleAttempt}
           />
         )}
 
         {activeTab === 'vocab' && (
           <VocabBankView
             currentLevel={progress?.cefrLevel || 'A1'}
+            language={activeLanguage}
             onRefreshProgress={loadInitialData}
           />
         )}
 
         {activeTab === 'mistakes' && (
-          <MistakesView />
+          <MistakesView language={activeLanguage} />
         )}
 
         {activeTab === 'settings' && (
           <SettingsProfileView
             progress={progress}
+            language={activeLanguageInfo}
+            nativeLanguages={nativeLanguages}
             onRefreshProgress={loadInitialData}
             onSelectLevel={handleLevelChange}
           />
         )}
       </main>
-
-      {/* Legacy Settings Modal (if opened via external trigger) */}
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-      />
     </div>
   );
 };

@@ -1,7 +1,60 @@
 export type CEFR = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
 
-export interface IUserProgress {
+export interface ILanguageVariant {
+  code: string; // BCP-47: 'en-US'
+  label: string;
+  description?: string;
+}
+
+export interface ILanguage {
+  code: string;
+  name: string;
+  nativeName: string;
+  dir: 'ltr' | 'rtl';
+  variants: ILanguageVariant[];
+  defaultVariant: string;
+  cefrAvailable: CEFR[];
+}
+
+export interface INativeLanguage {
+  code: string;
+  name: string;
+  nativeName?: string;
+}
+
+export type Translations = Record<string, string>;
+
+export interface IVocabEntry {
+  id: string;
+  term: string;
+  translations?: Translations;
+  definition?: string;
+  example?: string;
+  exampleTranslations?: Translations;
+  audioUrl?: string;
+  tags?: string[];
+}
+
+export interface IGrammarPoint {
+  id: string;
+  title: string;
+  explanation: string;
+  examples: { target: string; translations?: Translations }[];
+  commonMistakes?: string[];
+}
+
+export type IExercise =
+  | { id: string; type: 'multiple-choice'; prompt: string; options: string[]; answerIndex: number; explanation: string }
+  | { id: string; type: 'fill-blank'; prompt: string; answers: string[]; explanation: string }
+  | { id: string; type: 'translate'; prompt: string; answers: string[]; direction: 'to-target' | 'to-native'; explanation: string }
+  | { id: string; type: 'order-words'; prompt: string; tokens: string[]; answer: string; explanation: string }
+  | { id: string; type: 'match'; prompt: string; pairs: { left: string; right: string }[] }
+  | { id: string; type: 'listen-type'; audioText: string; answers: string[]; explanation: string }
+  | { id: string; type: 'speak'; targetText: string; translations?: Translations };
+
+export interface IEnrollment {
   userId: string;
+  language: string;
   cefrLevel: CEFR;
   xp: number;
   streakDays: number;
@@ -14,17 +67,23 @@ export interface IUserProgress {
 
 export interface ILesson {
   id: string;
+  level: CEFR;
+  unit: number;
+  order: number;
   title: string;
   description: string;
   objective: string;
   xpReward: number;
+  // Derived by the API from grammar[]/vocabulary[] when the lesson authors the rich form.
   grammarFocus: string;
   keyVocabulary: string[];
-  initialScenarioPrompt: string;
-  suggestedStarter: string;
-  questions: string[];
+  grammar?: IGrammarPoint[];
+  vocabulary?: IVocabEntry[];
+  exercises?: IExercise[];
+  scenario?: { prompt: string; starter: string; questions: string[] };
   isCompleted?: boolean;
   isCurrent?: boolean;
+  isAvailable?: boolean;
 }
 
 export interface IUnit {
@@ -103,8 +162,20 @@ export interface ISentenceExercise {
   explanation: string;
 }
 
+export interface IReviewItem {
+  itemId: string;
+  strength: number;
+  dueAt: string;
+  term: string;
+  definition?: string;
+  translations?: Translations;
+  example?: string;
+  exampleTranslations?: Translations;
+}
+
 export interface IVocabItem {
   _id: string;
+  language: string;
   word: string;
   translation?: string;
   definition: string;
@@ -117,6 +188,7 @@ export interface IVocabItem {
 
 export interface IMistakeItem {
   _id: string;
+  language: string;
   originalText: string;
   correctedText: string;
   explanation: string;
@@ -150,6 +222,7 @@ export interface ISettings {
   userName?: string;
   userAvatar?: string;
   nativeLanguage?: string;
+  activeLanguage?: string;
   learningGoal?: string;
   provider: 'openai' | 'groq' | 'gemini' | 'custom' | 'builtin';
   apiKey: string;
@@ -162,26 +235,10 @@ export interface ISettings {
   temperature?: number;
   voiceSpeed: number;
   voicePitch?: number;
-  voiceAccent: 'US' | 'UK' | 'AU' | 'CA' | 'IN';
+  voiceVariant: string;
   preferredVoiceName?: string;
   autoPlayVoice?: boolean;
   soundEffects?: boolean;
   speechInputMode: 'voice' | 'text';
   dailyGoalMinutes: number;
-}
-
-export interface IUserProfile {
-  userId: string;
-  name: string;
-  avatar: string;
-  nativeLanguage: string;
-  learningGoal: string;
-  cefrLevel: CEFR;
-  dailyGoalMinutes: number;
-  xp: number;
-  streakDays: number;
-  speakingMinutes: number;
-  wordsLearned: number;
-  accuracyScore: number;
-  completedLessonsCount: number;
 }

@@ -1,8 +1,11 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
-export interface IUserProgress extends Document {
+export type CEFR = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
+
+export interface IEnrollment extends Document {
   userId: string;
-  cefrLevel: 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
+  language: string;
+  cefrLevel: CEFR;
   xp: number;
   streakDays: number;
   lastActiveDate: string; // YYYY-MM-DD
@@ -10,11 +13,11 @@ export interface IUserProgress extends Document {
   speakingMinutes: number;
   wordsLearned: number;
   accuracyScore: number;
-  unlockedModes: string[];
 }
 
-const UserProgressSchema: Schema = new Schema({
-  userId: { type: String, required: true, default: 'default_user', unique: true },
+const EnrollmentSchema: Schema = new Schema({
+  userId: { type: String, required: true },
+  language: { type: String, required: true },
   cefrLevel: { type: String, enum: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'], default: 'A1' },
   xp: { type: Number, default: 0 },
   streakDays: { type: Number, default: 1 },
@@ -22,10 +25,12 @@ const UserProgressSchema: Schema = new Schema({
   completedLessons: { type: [String], default: [] },
   speakingMinutes: { type: Number, default: 0 },
   wordsLearned: { type: Number, default: 0 },
-  accuracyScore: { type: Number, default: 85 },
-  unlockedModes: { type: [String], default: ['chat', 'roleplay', 'characters', 'debates', 'call', 'sentence-master'] }
+  accuracyScore: { type: Number, default: 0 }
 }, {
   timestamps: true
 });
 
-export const UserProgress = mongoose.model<IUserProgress>('UserProgress', UserProgressSchema);
+// One progress record per learner per language.
+EnrollmentSchema.index({ userId: 1, language: 1 }, { unique: true });
+
+export const Enrollment = mongoose.model<IEnrollment>('Enrollment', EnrollmentSchema);

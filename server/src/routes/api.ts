@@ -1,543 +1,818 @@
-import { Router, Request, Response } from 'express';
-import { UserProgress } from '../models/UserProgress';
+import { Router, Request, Response, NextFunction } from 'express';
+import { Enrollment, IEnrollment } from '../models/Enrollment';
+import { ItemProgress } from '../models/ItemProgress';
 import { VocabItem } from '../models/VocabItem';
 import { MistakeItem } from '../models/MistakeItem';
 import { Settings } from '../models/Settings';
-import { ENGLISH_ROADMAP } from '../data/roadmapData';
-import { 
-  ROLEPLAY_SCENARIOS, 
-  CHARACTERS, 
-  DEBATE_TOPICS, 
-  CALL_CONTACTS, 
-  SENTENCE_EXERCISES 
-} from '../data/learningModesData';
+import { findLesson, getCourse, lessonIdsForLevel, listCourses, nextLevel } from '../content';
+import {
+  DEFAULT_LANGUAGE,
+  LANGUAGES,
+  NATIVE_LANGUAGES,
+  getLanguage,
+  getNativeLanguageName,
+  normalizeNativeLanguage,
+  Language
+} from '../content/languages';
+import { CEFR_LEVELS, Course, LearningModes, Lesson, VocabEntry } from '../content/types';
 import { generateAITutorResponse, testAIConnection } from '../services/aiService';
+import { newSrsState, scheduleReview } from '../services/srs';
+import { gradeExercise } from '../services/grading';
 
 export const apiRouter = Router();
 
-// Helper to get or create default user progress
-async function getOrCreateProgress(userId: string = 'default_user') {
-  let progress = await UserProgress.findOne({ userId });
-  if (!progress) {
-    progress = await UserProgress.create({
-      userId,
-      cefrLevel: 'A1',
-      xp: 120,
-      streakDays: 3,
-      speakingMinutes: 18,
-      wordsLearned: 14,
-      accuracyScore: 88,
-      completedLessons: ['a1-u1-l1']
-    });
-  }
-  return progress;
+const USER_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+const ATTEMPT_XP = 25;
+const CHAT_XP = 15;
+const ITEM_KINDS = ['vocab', 'grammar', 'exercise'] as const;
+
+// Wraps async handlers so one failed request cannot take down the process.
+function handle(fn: (req: Request, res: Response) => Promise<void>) {
+  return async (req: Request, res: Response): Promise<void> => {
+    try {
+      await fn(req, res);
+    } catch (error: any) {
+      console.error('[API]', error);
+      if (!res.headersSent) res.status(500).json({ error: error.message || 'Internal server error' });
+    }
+  };
 }
 
-// 1. Chat & Conversational AI Endpoint
-apiRouter.post('/chat', async (req: Request, res: Response): Promise<void> => {
+// Every learner gets an anonymous id from the browser. Reject anything that is not one.
+function requireUserId(req: Request, res: Response, next: NextFunction): void {
+  const userId = req.header('x-user-id');
+  if (!userId || !USER_ID_PATTERN.test(userId)) {
+    res.status(400).json({ error: 'A valid x-user-id header is required.' });
+    return;
+  }
+  res.locals.userId = userId;
+  next();
+}
+
+function loadCourse(req: Request, res: Response): Course | null {
+  const course = getCourse(String(req.params.lang));
+  if (!course) {
+    res.status(404).json({ error: `Unknown language "${req.params.lang}".` });
+    return null;
+  }
+  return course;
+}
+
+async function getOrCreateEnrollment(userId: string, language: string): Promise<IEnrollment> {
   try {
-    const { 
-      message, 
-      history = [], 
-      mode = 'chat', 
-      contextId, 
-      lessonContext,
-      userId = 'default_user' 
-    } = req.body;
-
-    if (!message || typeof message !== 'string') {
-      res.status(400).json({ error: 'Message string is required' });
-      return;
+    const enrollment = await Enrollment.findOneAndUpdate(
+      { userId, language },
+      { $setOnInsert: { userId, language } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    if (!enrollment) throw new Error('Could not create enrollment');
+    return enrollment;
+  } catch (error: any) {
+    // Two parallel first requests can race the upsert; the unique index settles it.
+    if (error?.code === 11000) {
+      const existing = await Enrollment.findOne({ userId, language });
+      if (existing) return existing;
     }
+    throw error;
+  }
+}
 
-    const progress = await getOrCreateProgress(userId);
-    const settings = await Settings.findOne({ userId });
+function touchStreak(enrollment: IEnrollment): void {
+  const today = new Date().toISOString().split('T')[0];
+  if (enrollment.lastActiveDate === today) return;
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  enrollment.streakDays = enrollment.lastActiveDate === yesterday ? enrollment.streakDays + 1 : 1;
+  enrollment.lastActiveDate = today;
+}
 
-    const aiResult = await generateAITutorResponse({
-      message,
-      history,
-      mode,
-      contextId,
-      lessonContext: typeof lessonContext === 'string' ? lessonContext.slice(0, 4000) : undefined,
-      userLevel: progress.cefrLevel,
-      apiKey: settings?.apiKey,
-      provider: settings?.provider as any,
-      model: settings?.model,
-      customEndpoint: settings?.customEndpoint,
-      correctionStrictness: settings?.correctionStrictness as any,
-      tutorPersona: settings?.tutorPersona,
-      responseLength: settings?.responseLength as any,
-      temperature: settings?.temperature
-    });
+function toLessonSummary(lesson: Lesson, enrollment: IEnrollment) {
+  const isCompleted = enrollment.completedLessons.includes(lesson.id);
+  return {
+    ...lesson,
+    grammarFocus: lesson.grammarFocus ?? lesson.grammar?.[0]?.title ?? '',
+    keyVocabulary: lesson.keyVocabulary ?? lesson.vocabulary?.map(entry => entry.term) ?? [],
+    isCompleted,
+    isCurrent: !isCompleted && enrollment.cefrLevel === lesson.level,
+    isAvailable: true
+  };
+}
 
-    // Award XP for interaction
-    progress.xp += 15;
-    progress.speakingMinutes += 1;
-
-    // Log grammar feedback if errors occurred
-    if (aiResult.feedback && aiResult.feedback.length > 0) {
-      for (const item of aiResult.feedback) {
-        await MistakeItem.create({
-          userId,
-          originalText: item.original,
-          correctedText: item.corrected,
-          explanation: item.explanation,
-          category: item.category || 'grammar',
-          contextMode: mode
-        });
+// Every vocabulary entry in a course, so a review row can be shown without a lesson lookup.
+function vocabularyIndex(course: Course): Map<string, VocabEntry> {
+  const index = new Map<string, VocabEntry>();
+  for (const level of course.levels) {
+    for (const unit of level.units) {
+      for (const lesson of unit.lessons) {
+        for (const entry of lesson.vocabulary ?? []) index.set(entry.id, entry);
       }
     }
+  }
+  return index;
+}
 
-    // Auto-save highlighted vocabulary
-    if (aiResult.vocabularyHighlights && aiResult.vocabularyHighlights.length > 0) {
-      for (const v of aiResult.vocabularyHighlights) {
-        const existing = await VocabItem.findOne({ userId, word: v.word });
-        if (!existing) {
-          await VocabItem.create({
-            userId,
-            word: v.word,
-            definition: v.definition,
-            exampleSentence: `Extracted from dialogue: "${v.word}"`,
-            cefrLevel: v.level || progress.cefrLevel,
-            masteryLevel: 'learning'
-          });
-          progress.wordsLearned += 1;
+const LEGACY_VARIANTS: Record<string, string> = {
+  US: 'en-US',
+  UK: 'en-GB',
+  AU: 'en-AU',
+  CA: 'en-CA',
+  IN: 'en-IN'
+};
+
+function resolveVariant(value: string | undefined, language: Language): string {
+  const candidate = value && LEGACY_VARIANTS[value] ? LEGACY_VARIANTS[value] : value;
+  return language.variants.some(variant => variant.code === candidate) ? candidate! : language.defaultVariant;
+}
+
+async function getOrCreateSettings(userId: string) {
+  let settings = await Settings.findOne({ userId });
+  if (!settings) {
+    settings = await Settings.create({
+      userId,
+      nativeLanguage: 'es',
+      activeLanguage: DEFAULT_LANGUAGE,
+      voiceVariant: getLanguage(DEFAULT_LANGUAGE)!.defaultVariant,
+      apiKey: process.env.GROQ_API_KEY || '',
+      providerSettings: {
+        groq: {
+          apiKey: process.env.GROQ_API_KEY || '',
+          model: 'llama-3.3-70b-versatile'
         }
       }
-    }
-
-    await progress.save();
-
-    res.json({
-      success: true,
-      data: {
-        ...aiResult,
-        userProgress: {
-          xp: progress.xp,
-          cefrLevel: progress.cefrLevel,
-          streakDays: progress.streakDays
-        }
-      }
     });
-  } catch (error: any) {
-    console.error('Chat endpoint error:', error);
-    res.status(500).json({ error: error.message || 'Internal tutor error' });
   }
+  return settings;
+}
+
+function normalizeSettings(settings: any) {
+  const activeLanguage = getLanguage(settings.activeLanguage)?.code ?? DEFAULT_LANGUAGE;
+  const language = getLanguage(activeLanguage)!;
+  return {
+    ...settings,
+    nativeLanguage: normalizeNativeLanguage(settings.nativeLanguage),
+    activeLanguage,
+    voiceVariant: resolveVariant(settings.voiceVariant, language)
+  };
+}
+
+const SETTINGS_FIELDS = [
+  'userName', 'userAvatar', 'nativeLanguage', 'activeLanguage', 'learningGoal',
+  'provider', 'apiKey', 'model', 'providerSettings', 'customEndpoint',
+  'correctionStrictness', 'tutorPersona', 'responseLength', 'temperature',
+  'voiceSpeed', 'voicePitch', 'voiceVariant', 'preferredVoiceName',
+  'autoPlayVoice', 'soundEffects', 'speechInputMode', 'dailyGoalMinutes'
+] as const;
+
+// ---------------------------------------------------------------------------
+// Public metadata
+// ---------------------------------------------------------------------------
+
+apiRouter.get('/languages', (_req: Request, res: Response): void => {
+  res.json({ success: true, languages: LANGUAGES, nativeLanguages: NATIVE_LANGUAGES });
 });
 
-// 2. English Roadmap & Lessons
-apiRouter.get('/roadmap', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const userId = (req.query.userId as string) || 'default_user';
-    const progress = await getOrCreateProgress(userId);
+apiRouter.use(requireUserId);
 
-    const roadmapWithStatus = ENGLISH_ROADMAP.map(level => {
-      const unitsWithStatus = level.units.map(unit => {
-        const lessonsWithStatus = unit.lessons.map(lesson => ({
-          ...lesson,
-          isCompleted: progress.completedLessons.includes(lesson.id),
-          isCurrent: !progress.completedLessons.includes(lesson.id) && progress.cefrLevel === level.level
-        }));
-        return {
-          ...unit,
-          lessons: lessonsWithStatus
-        };
-      });
+// ---------------------------------------------------------------------------
+// Courses
+// ---------------------------------------------------------------------------
 
-      return {
-        ...level,
-        units: unitsWithStatus
-      };
-    });
+apiRouter.get('/courses/:lang', handle(async (req, res) => {
+  const course = loadCourse(req, res);
+  if (!course) return;
+  const userId = res.locals.userId as string;
+  const enrollment = await getOrCreateEnrollment(userId, course.language);
 
-    res.json({
-      success: true,
-      currentLevel: progress.cefrLevel,
-      xp: progress.xp,
-      completedLessons: progress.completedLessons,
-      levels: roadmapWithStatus
-    });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// 3. Mark Lesson as Completed
-apiRouter.post('/progress/complete-lesson', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { lessonId, xpReward = 50, userId = 'default_user' } = req.body;
-    const progress = await getOrCreateProgress(userId);
-
-    if (!progress.completedLessons.includes(lessonId)) {
-      progress.completedLessons.push(lessonId);
-      progress.xp += xpReward;
-
-      // Check level upgrades
-      const completedCount = progress.completedLessons.length;
-      if (completedCount >= 10 && progress.cefrLevel === 'C1') progress.cefrLevel = 'C2';
-      else if (completedCount >= 8 && progress.cefrLevel === 'B2') progress.cefrLevel = 'C1';
-      else if (completedCount >= 6 && progress.cefrLevel === 'B1') progress.cefrLevel = 'B2';
-      else if (completedCount >= 4 && progress.cefrLevel === 'A2') progress.cefrLevel = 'B1';
-      else if (completedCount >= 2 && progress.cefrLevel === 'A1') progress.cefrLevel = 'A2';
-
-      await progress.save();
-    }
-
-    res.json({ success: true, progress });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// 4. Update CEFR Level directly
-apiRouter.post('/progress/set-level', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { level, userId = 'default_user' } = req.body;
-    if (!['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].includes(level)) {
-      res.status(400).json({ error: 'Invalid CEFR level' });
-      return;
-    }
-    const progress = await getOrCreateProgress(userId);
-    progress.cefrLevel = level;
-    await progress.save();
-    res.json({ success: true, cefrLevel: progress.cefrLevel });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// 5. User Progress & Stats
-apiRouter.get('/progress', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const userId = (req.query.userId as string) || 'default_user';
-    const progress = await getOrCreateProgress(userId);
-    res.json({ success: true, progress });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// 6. All Learning Modes Data (Scenarios, Characters, Debates, Calls, Sentences)
-apiRouter.get('/modes', (_req: Request, res: Response): void => {
   res.json({
     success: true,
-    scenarios: ROLEPLAY_SCENARIOS,
-    characters: CHARACTERS,
-    debates: DEBATE_TOPICS,
-    callContacts: CALL_CONTACTS,
-    sentenceExercises: SENTENCE_EXERCISES
+    language: getLanguage(course.language),
+    currentLevel: enrollment.cefrLevel,
+    xp: enrollment.xp,
+    completedLessons: enrollment.completedLessons,
+    levels: course.levels.map(level => ({
+      ...level,
+      units: level.units.map(unit => ({
+        ...unit,
+        lessons: unit.lessons.map(lesson => toLessonSummary(lesson, enrollment))
+      }))
+    }))
+  });
+}));
+
+apiRouter.get('/courses/:lang/lessons/:lessonId', handle(async (req, res) => {
+  const course = loadCourse(req, res);
+  if (!course) return;
+  const lesson = findLesson(course, String(req.params.lessonId));
+  if (!lesson) {
+    res.status(404).json({ error: 'Unknown lesson for this language.' });
+    return;
+  }
+  const enrollment = await getOrCreateEnrollment(res.locals.userId as string, course.language);
+  res.json({
+    success: true,
+    language: getLanguage(course.language),
+    lesson: toLessonSummary(lesson, enrollment)
+  });
+}));
+
+// ---------------------------------------------------------------------------
+// Progress (one enrollment per learner per language)
+// ---------------------------------------------------------------------------
+
+apiRouter.get('/progress/:lang', handle(async (req, res) => {
+  const course = loadCourse(req, res);
+  if (!course) return;
+  const enrollment = await getOrCreateEnrollment(res.locals.userId as string, course.language);
+  res.json({ success: true, progress: enrollment });
+}));
+
+apiRouter.post('/progress/:lang/complete-lesson', handle(async (req, res) => {
+  const course = loadCourse(req, res);
+  if (!course) return;
+  const { lessonId } = req.body ?? {};
+  if (typeof lessonId !== 'string') {
+    res.status(400).json({ error: 'lessonId is required.' });
+    return;
+  }
+
+  const lesson = findLesson(course, lessonId);
+  if (!lesson) {
+    res.status(400).json({ error: 'Unknown lessonId for this language.' });
+    return;
+  }
+
+  const enrollment = await getOrCreateEnrollment(res.locals.userId as string, course.language);
+  if (!enrollment.completedLessons.includes(lessonId)) {
+    enrollment.completedLessons.push(lessonId);
+    enrollment.xp += lesson.xpReward;
+
+    // Upgrade only once every lesson of the current level is done.
+    const levelLessonIds = lessonIdsForLevel(course, enrollment.cefrLevel);
+    const completedInLevel = enrollment.completedLessons.filter(id => levelLessonIds.includes(id)).length;
+    if (levelLessonIds.length > 0 && completedInLevel >= levelLessonIds.length) {
+      const upcoming = nextLevel(enrollment.cefrLevel);
+      if (upcoming) enrollment.cefrLevel = upcoming;
+    }
+  }
+  touchStreak(enrollment);
+  await enrollment.save();
+  res.json({ success: true, progress: enrollment });
+}));
+
+apiRouter.post('/progress/:lang/set-level', handle(async (req, res) => {
+  const course = loadCourse(req, res);
+  if (!course) return;
+  const { level } = req.body ?? {};
+  if (!CEFR_LEVELS.includes(level)) {
+    res.status(400).json({ error: 'Invalid CEFR level.' });
+    return;
+  }
+  const enrollment = await getOrCreateEnrollment(res.locals.userId as string, course.language);
+  enrollment.cefrLevel = level;
+  touchStreak(enrollment);
+  await enrollment.save();
+  res.json({ success: true, cefrLevel: enrollment.cefrLevel, progress: enrollment });
+}));
+
+// Shared by the generic attempt endpoint and the lesson exercise grader.
+async function recordItemResult(
+  userId: string,
+  language: string,
+  kind: (typeof ITEM_KINDS)[number],
+  itemId: string,
+  correct: boolean
+) {
+  const previous = await ItemProgress.findOne({ userId, language, kind, itemId });
+  const base = previous ?? newSrsState();
+  const scheduled = scheduleReview(
+    { strength: base.strength, dueAt: base.dueAt, attempts: base.attempts, correct: base.correct },
+    correct
+  );
+
+  const item = await ItemProgress.findOneAndUpdate(
+    { userId, language, kind, itemId },
+    { $set: { ...scheduled, lastSeenAt: new Date() } },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+
+  // Award XP the first time an item is answered correctly, so it cannot be farmed.
+  // Vocabulary reviews are self-graded, so only exercises pay out.
+  const xpAwarded = correct && kind === 'exercise' && base.correct === 0 ? ATTEMPT_XP : 0;
+  const enrollment = await getOrCreateEnrollment(userId, language);
+  if (xpAwarded > 0) enrollment.xp += xpAwarded;
+  touchStreak(enrollment);
+  await enrollment.save();
+
+  return { xpAwarded, item, enrollment };
+}
+
+// Records one exercise, vocab or grammar attempt and keeps its review schedule.
+apiRouter.post('/progress/:lang/attempt', handle(async (req, res) => {
+  const course = loadCourse(req, res);
+  if (!course) return;
+  const { kind, itemId, correct } = req.body ?? {};
+
+  if (!ITEM_KINDS.includes(kind)) {
+    res.status(400).json({ error: 'kind must be vocab, grammar or exercise.' });
+    return;
+  }
+  if (typeof itemId !== 'string' || !itemId.trim()) {
+    res.status(400).json({ error: 'itemId is required.' });
+    return;
+  }
+  if (typeof correct !== 'boolean') {
+    res.status(400).json({ error: 'correct must be a boolean.' });
+    return;
+  }
+
+  const result = await recordItemResult(res.locals.userId as string, course.language, kind, itemId, correct);
+  res.json({ success: true, xpAwarded: result.xpAwarded, item: result.item, progress: result.enrollment });
+}));
+
+apiRouter.get('/progress/:lang/items/:kind', handle(async (req, res) => {
+  const course = loadCourse(req, res);
+  if (!course) return;
+  const kind = String(req.params.kind);
+  if (!ITEM_KINDS.includes(kind as (typeof ITEM_KINDS)[number])) {
+    res.status(400).json({ error: 'kind must be vocab, grammar or exercise.' });
+    return;
+  }
+
+  const items = await ItemProgress.find({
+    userId: res.locals.userId as string,
+    language: course.language,
+    kind,
+    correct: { $gt: 0 }
+  }).select('itemId correct attempts lastSeenAt').lean();
+
+  res.json({ success: true, items });
+}));
+
+// Grades one lesson exercise server-side so the client cannot drift from the answer key.
+apiRouter.post('/courses/:lang/lessons/:lessonId/exercises/:exerciseId/check', handle(async (req, res) => {
+  const course = loadCourse(req, res);
+  if (!course) return;
+
+  const lesson = findLesson(course, String(req.params.lessonId));
+  if (!lesson) {
+    res.status(404).json({ error: 'Unknown lesson for this language.' });
+    return;
+  }
+  const exercise = lesson.exercises?.find(item => item.id === req.params.exerciseId);
+  if (!exercise) {
+    res.status(404).json({ error: 'Unknown exercise for this lesson.' });
+    return;
+  }
+
+  const { answer } = req.body ?? {};
+  if (typeof answer !== 'string') {
+    res.status(400).json({ error: 'answer must be a string.' });
+    return;
+  }
+
+  const correct = gradeExercise(exercise, answer);
+  const result = await recordItemResult(
+    res.locals.userId as string,
+    course.language,
+    'exercise',
+    exercise.id,
+    correct
+  );
+
+  res.json({
+    success: true,
+    correct,
+    xpAwarded: result.xpAwarded,
+    explanation: 'explanation' in exercise ? exercise.explanation : undefined,
+    progress: result.enrollment
+  });
+}));
+
+// ---------------------------------------------------------------------------
+// Vocabulary review (SRS queue)
+// ---------------------------------------------------------------------------
+
+// Adds a lesson word to the review queue. Already-tracked words keep their schedule.
+apiRouter.post('/progress/:lang/review/add', handle(async (req, res) => {
+  const course = loadCourse(req, res);
+  if (!course) return;
+
+  const { itemId } = req.body ?? {};
+  if (typeof itemId !== 'string' || !itemId.trim()) {
+    res.status(400).json({ error: 'itemId is required.' });
+    return;
+  }
+  if (!vocabularyIndex(course).has(itemId)) {
+    res.status(400).json({ error: 'Unknown vocabulary item for this language.' });
+    return;
+  }
+
+  const userId = res.locals.userId as string;
+  const existing = await ItemProgress.findOne({ userId, language: course.language, kind: 'vocab', itemId });
+  if (existing) {
+    res.json({ success: true, added: false, dueAt: existing.dueAt });
+    return;
+  }
+
+  const created = await ItemProgress.create({
+    userId,
+    language: course.language,
+    kind: 'vocab',
+    itemId,
+    ...newSrsState()
+  });
+  res.json({ success: true, added: true, dueAt: created.dueAt });
+}));
+
+apiRouter.get('/progress/:lang/review', handle(async (req, res) => {
+  const course = loadCourse(req, res);
+  if (!course) return;
+
+  const userId = res.locals.userId as string;
+  const limit = clamp(Number(req.query.limit), 1, 50, 20);
+  const filter = { userId, language: course.language, kind: 'vocab', dueAt: { $lte: new Date() } };
+
+  const [due, dueCount] = await Promise.all([
+    ItemProgress.find(filter).sort({ dueAt: 1 }).limit(limit),
+    ItemProgress.countDocuments(filter)
+  ]);
+
+  const index = vocabularyIndex(course);
+  const items = due.map(item => {
+    const entry = index.get(item.itemId);
+    return {
+      itemId: item.itemId,
+      strength: item.strength,
+      dueAt: item.dueAt,
+      term: entry?.term ?? item.itemId,
+      definition: entry?.definition,
+      translations: entry?.translations,
+      example: entry?.example,
+      exampleTranslations: entry?.exampleTranslations
+    };
+  });
+
+  res.json({ success: true, dueCount, items });
+}));
+
+// ---------------------------------------------------------------------------
+// Learning modes (authored per content pack)
+// ---------------------------------------------------------------------------
+
+apiRouter.get('/modes/:lang', (req: Request, res: Response): void => {
+  const course = getCourse(String(req.params.lang));
+  if (!course) {
+    res.status(404).json({ error: `Unknown language "${req.params.lang}".` });
+    return;
+  }
+  const modes = course.modes ?? emptyModes();
+  res.json({
+    success: true,
+    supported: Boolean(course.modes),
+    scenarios: modes.scenarios,
+    characters: modes.characters,
+    debates: modes.debates,
+    callContacts: modes.callContacts,
+    sentenceExercises: modes.sentenceExercises
   });
 });
 
-// 7. Vocabulary Bank
-apiRouter.get('/vocab', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const userId = (req.query.userId as string) || 'default_user';
-    const items = await VocabItem.find({ userId }).sort({ createdAt: -1 });
-    res.json({ success: true, items });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
+function emptyModes(): LearningModes {
+  return { scenarios: [], characters: [], debates: [], callContacts: [], sentenceExercises: [] };
+}
 
-apiRouter.post('/vocab', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { word, definition, translation, exampleSentence, cefrLevel = 'A1', userId = 'default_user' } = req.body;
-    if (!word || !definition) {
-      res.status(400).json({ error: 'Word and definition are required' });
-      return;
-    }
-    const item = await VocabItem.create({
-      userId,
-      word,
-      definition,
-      translation,
-      exampleSentence,
-      cefrLevel,
-      masteryLevel: 'learning'
-    });
-    res.json({ success: true, item });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
+// ---------------------------------------------------------------------------
+// Chat
+// ---------------------------------------------------------------------------
 
-apiRouter.patch('/vocab/:id/mastery', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { id } = req.params;
-    const { masteryLevel } = req.body;
-    const item = await VocabItem.findByIdAndUpdate(id, { masteryLevel }, { new: true });
-    res.json({ success: true, item });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
+apiRouter.post('/chat', handle(async (req, res) => {
+  const {
+    message,
+    history = [],
+    mode = 'chat',
+    contextId,
+    lessonContext,
+    language
+  } = req.body ?? {};
 
-apiRouter.delete('/vocab/:id', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { id } = req.params;
-    await VocabItem.findByIdAndDelete(id);
-    res.json({ success: true });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
+  if (!message || typeof message !== 'string') {
+    res.status(400).json({ error: 'Message string is required.' });
+    return;
   }
-});
 
-// 8. Grammar Mistakes Tracker
-apiRouter.get('/mistakes', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const userId = (req.query.userId as string) || 'default_user';
-    const mistakes = await MistakeItem.find({ userId }).sort({ createdAt: -1 });
-    res.json({ success: true, mistakes });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
+  const userId = res.locals.userId as string;
+  const settings = await getOrCreateSettings(userId);
+  const targetCode = getLanguage(language)?.code ?? getLanguage(settings.activeLanguage)?.code ?? DEFAULT_LANGUAGE;
+  const target = getLanguage(targetCode)!;
 
-apiRouter.patch('/mistakes/:id/resolve', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { id } = req.params;
-    const mistake = await MistakeItem.findByIdAndUpdate(id, { resolved: true }, { new: true });
-    res.json({ success: true, mistake });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
+  const enrollment = await getOrCreateEnrollment(userId, targetCode);
 
-// 9. Settings (Cloud API Keys, AI Models & Voice Configurations)
-apiRouter.get('/settings', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const userId = (req.query.userId as string) || 'default_user';
-    let settings = await Settings.findOne({ userId });
-    if (!settings) {
-      settings = await Settings.create({
+  const aiResult = await generateAITutorResponse({
+    message,
+    history,
+    mode,
+    contextId,
+    lessonContext: typeof lessonContext === 'string' ? lessonContext.slice(0, 4000) : undefined,
+    modes: getCourse(targetCode)?.modes,
+    userLevel: enrollment.cefrLevel,
+    targetLanguage: target.name,
+    nativeLanguage: getNativeLanguageName(settings.nativeLanguage),
+    apiKey: settings.apiKey,
+    provider: settings.provider as any,
+    model: settings.model,
+    customEndpoint: settings.customEndpoint,
+    correctionStrictness: settings.correctionStrictness as any,
+    tutorPersona: settings.tutorPersona,
+    responseLength: settings.responseLength as any,
+    temperature: settings.temperature
+  });
+
+  enrollment.xp += CHAT_XP;
+  enrollment.speakingMinutes += 1;
+  touchStreak(enrollment);
+
+  if (aiResult.feedback?.length) {
+    for (const item of aiResult.feedback) {
+      await MistakeItem.create({
         userId,
-        userName: 'Alex Morgan',
-        userAvatar: 'avatar-1',
-        nativeLanguage: 'Spanish',
-        learningGoal: 'conversational_fluency',
-        provider: 'groq',
-        apiKey: process.env.GROQ_API_KEY || '',
-        model: 'llama-3.3-70b-versatile',
-        providerSettings: {
-          groq: {
-            apiKey: process.env.GROQ_API_KEY || '',
-            model: 'llama-3.3-70b-versatile'
-          }
-        },
-        customEndpoint: 'http://localhost:11434/v1',
-        correctionStrictness: 'balanced',
-        tutorPersona: 'friendly',
-        responseLength: 'balanced',
-        temperature: 0.7,
-        voiceSpeed: 1.0,
-        voicePitch: 1.0,
-        voiceAccent: 'US',
-        preferredVoiceName: '',
-        autoPlayVoice: true,
-        soundEffects: true,
-        speechInputMode: 'voice',
-        dailyGoalMinutes: 15
+        language: targetCode,
+        originalText: item.original,
+        correctedText: item.corrected,
+        explanation: item.explanation,
+        category: item.category || 'grammar',
+        contextMode: mode
       });
     }
-    res.json({ success: true, settings });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
   }
-});
+  await enrollment.save();
 
-apiRouter.post('/settings', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const userId = req.body.userId || 'default_user';
-    const fieldsToUpdate = { ...req.body };
-    delete fieldsToUpdate.userId;
-
-    if (fieldsToUpdate.provider && fieldsToUpdate.provider !== 'builtin') {
-      const provider = fieldsToUpdate.provider as 'openai' | 'groq' | 'gemini' | 'custom';
-      const existing = await Settings.findOne({ userId }).select('providerSettings').lean();
-      fieldsToUpdate.providerSettings = {
-        ...(existing?.providerSettings || {}),
-        ...(fieldsToUpdate.providerSettings || {}),
-        [provider]: {
-          apiKey: fieldsToUpdate.apiKey ?? fieldsToUpdate.providerSettings?.[provider]?.apiKey ?? '',
-          model: fieldsToUpdate.model ?? fieldsToUpdate.providerSettings?.[provider]?.model ?? ''
-        }
-      };
-    }
-
-    const settings = await Settings.findOneAndUpdate(
-      { userId },
-      { $set: fieldsToUpdate },
-      { upsert: true, new: true }
-    );
-
-    res.json({ success: true, settings });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// 10. Test AI Connection & Model Live
-apiRouter.post('/settings/models', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { provider, apiKey, customEndpoint } = req.body;
-    let endpoint: string;
-    const headers: Record<string, string> = {};
-
-    if (provider === 'groq' || provider === 'openai' || provider === 'custom') {
-      const base = provider === 'groq'
-        ? 'https://api.groq.com/openai/v1'
-        : provider === 'openai'
-          ? 'https://api.openai.com/v1'
-          : (customEndpoint || 'http://localhost:11434/v1').replace(/\/+$/, '');
-      endpoint = `${base}/models`;
-      if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-    } else if (provider === 'gemini') {
-      if (!apiKey) {
-        res.status(400).json({ error: 'API key is required to fetch Gemini models.' });
-        return;
+  res.json({
+    success: true,
+    data: {
+      ...aiResult,
+      userProgress: {
+        xp: enrollment.xp,
+        cefrLevel: enrollment.cefrLevel,
+        streakDays: enrollment.streakDays
       }
-      endpoint = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
-    } else {
-      res.status(400).json({ error: 'Model discovery is not available for this provider.' });
+    }
+  });
+}));
+
+// ---------------------------------------------------------------------------
+// Vocabulary bank
+// ---------------------------------------------------------------------------
+
+function requestedLanguage(req: Request, res: Response): string | null {
+  const language = String(req.query.language ?? req.body?.language ?? DEFAULT_LANGUAGE);
+  if (!getCourse(language)) {
+    res.status(400).json({ error: `Unknown language "${language}".` });
+    return null;
+  }
+  return language;
+}
+
+apiRouter.get('/vocab', handle(async (req, res) => {
+  const language = requestedLanguage(req, res);
+  if (!language) return;
+  const items = await VocabItem.find({ userId: res.locals.userId as string, language }).sort({ createdAt: -1 });
+  res.json({ success: true, items });
+}));
+
+apiRouter.post('/vocab', handle(async (req, res) => {
+  const language = requestedLanguage(req, res);
+  if (!language) return;
+  const { word, definition, translation, exampleSentence, cefrLevel = 'A1' } = req.body ?? {};
+  if (!word || !definition) {
+    res.status(400).json({ error: 'Word and definition are required.' });
+    return;
+  }
+
+  const userId = res.locals.userId as string;
+  const existing = await VocabItem.findOne({ userId, language, word: word.trim() });
+  if (existing) {
+    res.json({ success: true, item: existing });
+    return;
+  }
+
+  const item = await VocabItem.create({
+    userId,
+    language,
+    word: word.trim(),
+    definition,
+    translation,
+    exampleSentence,
+    cefrLevel,
+    masteryLevel: 'learning'
+  });
+
+  const enrollment = await getOrCreateEnrollment(userId, language);
+  enrollment.wordsLearned += 1;
+  touchStreak(enrollment);
+  await enrollment.save();
+  res.json({ success: true, item });
+}));
+
+apiRouter.patch('/vocab/:id/mastery', handle(async (req, res) => {
+  const { masteryLevel } = req.body ?? {};
+  if (!['learning', 'reviewing', 'mastered'].includes(masteryLevel)) {
+    res.status(400).json({ error: 'Invalid masteryLevel.' });
+    return;
+  }
+  const item = await VocabItem.findOneAndUpdate(
+    { _id: req.params.id, userId: res.locals.userId as string },
+    { masteryLevel },
+    { new: true }
+  );
+  if (!item) {
+    res.status(404).json({ error: 'Word not found.' });
+    return;
+  }
+  res.json({ success: true, item });
+}));
+
+apiRouter.delete('/vocab/:id', handle(async (req, res) => {
+  const result = await VocabItem.deleteOne({ _id: req.params.id, userId: res.locals.userId as string });
+  if (result.deletedCount === 0) {
+    res.status(404).json({ error: 'Word not found.' });
+    return;
+  }
+  res.json({ success: true });
+}));
+
+// ---------------------------------------------------------------------------
+// Mistakes
+// ---------------------------------------------------------------------------
+
+apiRouter.get('/mistakes', handle(async (req, res) => {
+  const language = requestedLanguage(req, res);
+  if (!language) return;
+  const mistakes = await MistakeItem.find({ userId: res.locals.userId as string, language }).sort({ createdAt: -1 });
+  res.json({ success: true, mistakes });
+}));
+
+apiRouter.patch('/mistakes/:id/resolve', handle(async (req, res) => {
+  const mistake = await MistakeItem.findOneAndUpdate(
+    { _id: req.params.id, userId: res.locals.userId as string },
+    { resolved: true },
+    { new: true }
+  );
+  if (!mistake) {
+    res.status(404).json({ error: 'Mistake not found.' });
+    return;
+  }
+  res.json({ success: true, mistake });
+}));
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+apiRouter.get('/settings', handle(async (req, res) => {
+  const settings = await getOrCreateSettings(res.locals.userId as string);
+  res.json({ success: true, settings: normalizeSettings(settings.toObject()) });
+}));
+
+apiRouter.post('/settings', handle(async (req, res) => {
+  const userId = res.locals.userId as string;
+  const body = req.body ?? {};
+  const fieldsToUpdate: Record<string, any> = {};
+
+  for (const field of SETTINGS_FIELDS) {
+    if (body[field] !== undefined) fieldsToUpdate[field] = body[field];
+  }
+
+  if (fieldsToUpdate.nativeLanguage !== undefined) {
+    fieldsToUpdate.nativeLanguage = normalizeNativeLanguage(fieldsToUpdate.nativeLanguage);
+  }
+  if (fieldsToUpdate.activeLanguage !== undefined) {
+    fieldsToUpdate.activeLanguage = getLanguage(fieldsToUpdate.activeLanguage)?.code ?? DEFAULT_LANGUAGE;
+  }
+  const activeLanguage = fieldsToUpdate.activeLanguage ?? (await getOrCreateSettings(userId)).activeLanguage;
+  if (fieldsToUpdate.voiceVariant !== undefined) {
+    fieldsToUpdate.voiceVariant = resolveVariant(fieldsToUpdate.voiceVariant, getLanguage(activeLanguage)!);
+  }
+  if (fieldsToUpdate.voiceSpeed !== undefined) {
+    fieldsToUpdate.voiceSpeed = clamp(Number(fieldsToUpdate.voiceSpeed), 0.6, 1.4, 1.0);
+  }
+  if (fieldsToUpdate.voicePitch !== undefined) {
+    fieldsToUpdate.voicePitch = clamp(Number(fieldsToUpdate.voicePitch), 0.8, 1.2, 1.0);
+  }
+  if (fieldsToUpdate.temperature !== undefined) {
+    fieldsToUpdate.temperature = clamp(Number(fieldsToUpdate.temperature), 0, 2, 0.7);
+  }
+  if (fieldsToUpdate.dailyGoalMinutes !== undefined) {
+    fieldsToUpdate.dailyGoalMinutes = clamp(Number(fieldsToUpdate.dailyGoalMinutes), 1, 240, 15);
+  }
+
+  if (fieldsToUpdate.provider && fieldsToUpdate.provider !== 'builtin') {
+    const provider = fieldsToUpdate.provider as 'openai' | 'groq' | 'gemini' | 'custom';
+    const existing = await Settings.findOne({ userId }).select('providerSettings').lean();
+    fieldsToUpdate.providerSettings = {
+      ...(existing?.providerSettings || {}),
+      ...(fieldsToUpdate.providerSettings || {}),
+      [provider]: {
+        apiKey: fieldsToUpdate.apiKey ?? existing?.providerSettings?.[provider]?.apiKey ?? '',
+        model: fieldsToUpdate.model ?? existing?.providerSettings?.[provider]?.model ?? ''
+      }
+    };
+  }
+
+  const settings = await Settings.findOneAndUpdate(
+    { userId },
+    { $set: fieldsToUpdate },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+
+  res.json({ success: true, settings: normalizeSettings(settings!.toObject()) });
+}));
+
+function clamp(value: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+apiRouter.post('/settings/models', handle(async (req, res) => {
+  const { provider, apiKey, customEndpoint } = req.body ?? {};
+  let endpoint: string;
+  const headers: Record<string, string> = {};
+
+  if (provider === 'groq' || provider === 'openai' || provider === 'custom') {
+    const base = provider === 'groq'
+      ? 'https://api.groq.com/openai/v1'
+      : provider === 'openai'
+        ? 'https://api.openai.com/v1'
+        : (customEndpoint || 'http://localhost:11434/v1').replace(/\/+$/, '');
+    endpoint = `${base}/models`;
+    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  } else if (provider === 'gemini') {
+    if (!apiKey) {
+      res.status(400).json({ error: 'API key is required to fetch Gemini models.' });
       return;
     }
-
-    const response = await fetch(endpoint, { headers });
-    if (!response.ok) {
-      const detail = (await response.text()).slice(0, 300);
-      res.status(response.status).json({ error: `Provider model request failed (${response.status}): ${detail}` });
-      return;
-    }
-    const payload = await response.json() as any;
-    const models: string[] = provider === 'gemini'
-      ? (payload.models || [])
-          .filter((item: any) => item.supportedGenerationMethods?.includes('generateContent'))
-          .map((item: any) => String(item.name || '').replace(/^models\//, ''))
-      : (payload.data || []).map((item: any) => String(item.id || ''));
-    res.json({ success: true, models: [...new Set(models.filter(Boolean))].sort() });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message || 'Failed to fetch provider models.' });
+    endpoint = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+  } else {
+    res.status(400).json({ error: 'Model discovery is not available for this provider.' });
+    return;
   }
-});
 
-apiRouter.post('/settings/test-connection', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { provider, apiKey, model, customEndpoint } = req.body;
-    const testResult = await testAIConnection({
-      provider: provider || 'builtin',
-      apiKey,
-      model,
-      customEndpoint
-    });
-    res.json(testResult);
-  } catch (error: any) {
-    res.status(500).json({ success: false, message: error.message || 'Connection test failed' });
+  const response = await fetch(endpoint, { headers, signal: AbortSignal.timeout(10000) });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 300);
+    res.status(response.status).json({ error: `Provider model request failed (${response.status}): ${detail}` });
+    return;
   }
-});
+  const payload = await response.json() as any;
+  const models: string[] = provider === 'gemini'
+    ? (payload.models || [])
+        .filter((item: any) => item.supportedGenerationMethods?.includes('generateContent'))
+        .map((item: any) => String(item.name || '').replace(/^models\//, ''))
+    : (payload.data || []).map((item: any) => String(item.id || ''));
+  res.json({ success: true, models: [...new Set(models.filter(Boolean))].sort() });
+}));
 
-// 11. User Profile Management
-apiRouter.get('/profile', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const userId = (req.query.userId as string) || 'default_user';
-    const progress = await getOrCreateProgress(userId);
-    const settings = await Settings.findOne({ userId });
+apiRouter.post('/settings/test-connection', handle(async (req, res) => {
+  const { provider, apiKey, model, customEndpoint } = req.body ?? {};
+  const testResult = await testAIConnection({
+    provider: provider || 'builtin',
+    apiKey,
+    model,
+    customEndpoint
+  });
+  res.json(testResult);
+}));
 
-    res.json({
-      success: true,
-      profile: {
-        userId,
-        name: settings?.userName || 'Alex Morgan',
-        avatar: settings?.userAvatar || 'avatar-1',
-        nativeLanguage: settings?.nativeLanguage || 'Spanish',
-        learningGoal: settings?.learningGoal || 'conversational_fluency',
-        cefrLevel: progress.cefrLevel,
-        dailyGoalMinutes: settings?.dailyGoalMinutes || 15,
-        xp: progress.xp,
-        streakDays: progress.streakDays,
-        speakingMinutes: progress.speakingMinutes,
-        wordsLearned: progress.wordsLearned,
-        accuracyScore: progress.accuracyScore,
-        completedLessonsCount: progress.completedLessons.length
-      }
-    });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
+// ---------------------------------------------------------------------------
+// Data export and reset
+// ---------------------------------------------------------------------------
 
-apiRouter.post('/profile', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const userId = req.body.userId || 'default_user';
-    const { name, avatar, nativeLanguage, learningGoal, dailyGoalMinutes, cefrLevel } = req.body;
+apiRouter.get('/data/export', handle(async (req, res) => {
+  const userId = res.locals.userId as string;
+  const [enrollments, vocab, mistakes, settings] = await Promise.all([
+    Enrollment.find({ userId }),
+    VocabItem.find({ userId }),
+    MistakeItem.find({ userId }),
+    Settings.findOne({ userId })
+  ]);
 
-    const settings = await Settings.findOneAndUpdate(
-      { userId },
-      {
-        ...(name && { userName: name }),
-        ...(avatar && { userAvatar: avatar }),
-        ...(nativeLanguage && { nativeLanguage }),
-        ...(learningGoal && { learningGoal }),
-        ...(dailyGoalMinutes && { dailyGoalMinutes })
-      },
-      { upsert: true, new: true }
-    );
+  res.json({
+    exportDate: new Date().toISOString(),
+    platform: 'OpenLang AI Tutor',
+    userId,
+    languages: listCourses().map(course => course.language),
+    enrollments,
+    vocabularyBank: vocab,
+    mistakesLog: mistakes,
+    settings
+  });
+}));
 
-    if (cefrLevel) {
-      const progress = await getOrCreateProgress(userId);
-      progress.cefrLevel = cefrLevel;
-      await progress.save();
-    }
-
-    res.json({ success: true, settings });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// 12. Export Full Learning Data
-apiRouter.get('/data/export', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const userId = (req.query.userId as string) || 'default_user';
-    const [progress, vocab, mistakes, settings] = await Promise.all([
-      UserProgress.findOne({ userId }),
-      VocabItem.find({ userId }),
-      MistakeItem.find({ userId }),
-      Settings.findOne({ userId })
-    ]);
-
-    res.json({
-      exportDate: new Date().toISOString(),
-      platform: 'OpenLang AI Tutor',
-      userProgress: progress,
-      vocabularyBank: vocab,
-      mistakesLog: mistakes,
-      settings
-    });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// 13. Reset User Progress
-apiRouter.post('/data/reset', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const userId = req.body.userId || 'default_user';
-    await UserProgress.findOneAndUpdate(
-      { userId },
-      {
-        xp: 0,
-        streakDays: 1,
-        completedLessons: [],
-        speakingMinutes: 0,
-        wordsLearned: 0,
-        accuracyScore: 90,
-        cefrLevel: 'A1'
-      }
-    );
-    await MistakeItem.deleteMany({ userId });
-    res.json({ success: true, message: 'Progress reset successfully' });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
+apiRouter.post('/data/reset', handle(async (req, res) => {
+  const userId = res.locals.userId as string;
+  await Enrollment.updateMany(
+    { userId },
+    { xp: 0, streakDays: 1, completedLessons: [], speakingMinutes: 0, wordsLearned: 0, accuracyScore: 0, cefrLevel: 'A1' }
+  );
+  await MistakeItem.deleteMany({ userId });
+  await ItemProgress.deleteMany({ userId });
+  res.json({ success: true, message: 'Progress reset successfully' });
+}));

@@ -2,6 +2,7 @@ import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IVocabItem extends Document {
   userId: string;
+  language: string;
   word: string;
   translation?: string;
   definition: string;
@@ -13,7 +14,8 @@ export interface IVocabItem extends Document {
 }
 
 const VocabItemSchema: Schema = new Schema({
-  userId: { type: String, required: true, default: 'default_user' },
+  userId: { type: String, required: true },
+  language: { type: String, required: true, default: 'en' },
   word: { type: String, required: true },
   translation: { type: String, default: '' },
   definition: { type: String, required: true },
@@ -24,5 +26,8 @@ const VocabItemSchema: Schema = new Schema({
 }, {
   timestamps: true
 });
+
+// A learner saves one copy of a word per language.
+VocabItemSchema.index({ userId: 1, language: 1, word: 1 }, { unique: true });
 
 export const VocabItem = mongoose.model<IVocabItem>('VocabItem', VocabItemSchema);

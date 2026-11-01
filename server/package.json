@@ -6,7 +6,9 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/server.js",
-    "dev": "nodemon --watch src --ext ts --exec tsx src/server.ts"
+    "dev": "nodemon --watch src --ext ts --exec tsx src/server.ts",
+    "validate:content": "tsx src/scripts/validate-content.ts",
+    "test": "tsx --test src/services/srs.test.ts src/services/grading.test.ts src/content/validate.test.ts"
   },
   "dependencies": {
     "cors": "^2.8.5",

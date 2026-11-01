@@ -7,11 +7,7 @@ import {
   Volume2, 
   VolumeX, 
   Award, 
-  Clock, 
-  ArrowLeft, 
-  Sparkles,
-  CheckCircle2,
-  AlertCircle
+  ArrowLeft
 } from 'lucide-react';
 import { ICallContact, IChatMessage, CEFR } from '../types';
 import { sendChatMessage } from '../services/api';
@@ -40,8 +36,9 @@ export const CallView: React.FC<CallViewProps> = ({
   const [transcriptLog, setTranscriptLog] = useState<{ speaker: string; text: string }[]>([]);
 
   const timerRef = useRef<any>(null);
+  const isCallActive = useRef(false);
+  const isMutedRef = useRef(false);
 
-  // Timer loop when connected
   useEffect(() => {
     if (callState === 'connected') {
       timerRef.current = setInterval(() => {
@@ -60,9 +57,12 @@ export const CallView: React.FC<CallViewProps> = ({
     setCallState('calling');
     setCallDuration(0);
     setTranscriptLog([]);
+    isCallActive.current = true;
+    isMutedRef.current = false;
+    setIsMuted(false);
 
-    // Simulate phone pickup after 2 seconds
     setTimeout(() => {
+      if (!isCallActive.current) return;
       setCallState('connected');
       const initGreeting = contact.initialCallMessage;
       setTranscriptLog([{ speaker: contact.name, text: initGreeting }]);
@@ -73,7 +73,6 @@ export const CallView: React.FC<CallViewProps> = ({
         () => setIsPartnerSpeaking(true),
         () => {
           setIsPartnerSpeaking(false);
-          // Start auto listening for user response!
           listenForUserSpeech(contact);
         }
       );
@@ -81,6 +80,7 @@ export const CallView: React.FC<CallViewProps> = ({
   };
 
   const listenForUserSpeech = (contact: ICallContact) => {
+    if (!isCallActive.current || isMutedRef.current) return;
     speechService.startListening(
       (transcript) => {
         setLatestTranscription(transcript);
@@ -94,12 +94,13 @@ export const CallView: React.FC<CallViewProps> = ({
   };
 
   const processUserTurn = async (userText: string, contact: ICallContact) => {
+    if (!isCallActive.current) return;
     setTranscriptLog(prev => [...prev, { speaker: 'You', text: userText }]);
 
     try {
       const response = await sendChatMessage({
         message: userText,
-        history: transcriptLog.map(t => ({
+        history: transcriptLog.slice(-6).map(t => ({
           role: t.speaker === 'You' ? 'user' : 'assistant',
           content: t.text
         })),
@@ -107,6 +108,7 @@ export const CallView: React.FC<CallViewProps> = ({
         contextId: contact.id
       });
 
+      if (!isCallActive.current) return;
       setTranscriptLog(prev => [...prev, { speaker: contact.name, text: response.reply }]);
       setIsPartnerSpeaking(true);
 
@@ -116,9 +118,7 @@ export const CallView: React.FC<CallViewProps> = ({
           () => setIsPartnerSpeaking(true),
           () => {
             setIsPartnerSpeaking(false);
-            if (callState === 'connected') {
-              listenForUserSpeech(contact);
-            }
+            listenForUserSpeech(contact);
           }
         );
       }
@@ -128,10 +128,22 @@ export const CallView: React.FC<CallViewProps> = ({
   };
 
   const endCall = () => {
+    isCallActive.current = false;
     speechService.stopListening();
     speechService.stopSpeaking();
     setCallState('ended');
     if (onRefreshProgress) onRefreshProgress();
+  };
+
+  const toggleMute = () => {
+    const next = !isMuted;
+    setIsMuted(next);
+    isMutedRef.current = next;
+    if (next) {
+      speechService.stopListening();
+    } else if (callState === 'connected' && activeContact) {
+      listenForUserSpeech(activeContact);
+    }
   };
 
   const formatTime = (seconds: number) => {
@@ -140,215 +152,143 @@ export const CallView: React.FC<CallViewProps> = ({
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // 1. Calling / Connected Screen
+  // 1. Calling / connected
   if (activeContact && (callState === 'calling' || callState === 'connected')) {
     return (
-      <div style={{
-        maxWidth: 480,
-        margin: '20px auto',
-        padding: '32px 24px',
-        borderRadius: 36,
-        background: 'linear-gradient(180deg, #090d16 0%, #0f172a 100%)',
-        border: '4px solid rgba(255, 255, 255, 0.1)',
-        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.9), 0 0 40px rgba(99, 102, 241, 0.2)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        minHeight: 620,
-        justifyContent: 'space-between',
-        position: 'relative'
-      }}>
-        {/* Contact Info Header */}
-        <div style={{ textAlign: 'center', marginTop: 20 }}>
+      <div className="page" style={{ maxWidth: 560 }}>
+        <div style={{ border: '1px solid var(--ink)', padding: '40px 32px 32px', display: 'flex', flexDirection: 'column', alignItems: 'center', minHeight: 580, justifyContent: 'space-between', background: 'var(--paper-raised)' }}>
+          <div style={{ textAlign: 'center' }}>
+            <div style={{
+              width: 76, height: 76, borderRadius: '50%',
+              background: 'var(--paper-2)', border: '1px solid var(--rule-strong)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px'
+            }}>
+              <IconFromName name={activeContact.avatar} size={28} color="var(--ink)" />
+            </div>
+            <h1 style={{ fontSize: '1.7rem', fontWeight: 600, marginBottom: 4 }}>
+              {activeContact.name}
+            </h1>
+            <div className="mono" style={{ marginBottom: 10 }}>{activeContact.role}</div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem', color: callState === 'connected' ? 'var(--green)' : 'var(--gold)' }}>
+              {callState === 'calling' ? 'Calling…' : `On the call · ${formatTime(callDuration)}`}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, height: 52, margin: '24px 0' }} aria-hidden="true">
+            {[...Array(11)].map((_, i) => (
+              <div
+                key={i}
+                className="wave-bar"
+                style={{
+                  width: 3,
+                  background: isPartnerSpeaking ? 'var(--accent)' : 'var(--ink-3)',
+                  animationPlayState: isPartnerSpeaking ? 'running' : 'paused',
+                  animationDelay: `${i * 0.12}s`
+                }}
+              />
+            ))}
+          </div>
+
           <div style={{
-            width: 100,
-            height: 100,
-            borderRadius: '50%',
-            background: 'linear-gradient(135deg, #6366f1, #06b6d4)',
+            borderTop: '1px solid var(--rule)',
+            borderBottom: '1px solid var(--rule)',
+            padding: '14px 4px',
+            width: '100%',
+            minHeight: 76,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            margin: '0 auto 16px',
-            boxShadow: '0 0 30px rgba(99, 102, 241, 0.4)'
+            textAlign: 'center',
+            fontFamily: 'var(--font-display)',
+            fontStyle: 'italic',
+            fontSize: '1rem',
+            color: 'var(--ink-2)'
           }}>
-            <IconFromName name={activeContact.avatar} size={36} color="#ffffff" />
+            {transcriptLog.length > 0
+              ? transcriptLog[transcriptLog.length - 1].text
+              : 'Connecting…'}
           </div>
-          <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: '#ffffff', marginBottom: 4 }}>
-            {activeContact.name}
-          </h2>
-          <div style={{ fontSize: '0.85rem', color: '#94a3b8', marginBottom: 8 }}>
-            {activeContact.role}
-          </div>
-          <div style={{
-            fontSize: '0.9rem',
-            color: callState === 'connected' ? '#10b981' : '#fbbf24',
-            fontWeight: 600
-          }}>
-            {callState === 'calling' ? 'Calling...' : `In Call • ${formatTime(callDuration)}`}
-          </div>
-        </div>
 
-        {/* Live Audio Visualizer Waves */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          height: 60,
-          margin: '24px 0'
-        }}>
-          {[...Array(9)].map((_, i) => (
-            <div
-              key={i}
-              className="wave-bar"
+          <div style={{ display: 'flex', alignItems: 'center', gap: 20, marginTop: 28 }}>
+            <button
+              onClick={toggleMute}
+              aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
               style={{
-                width: 5,
-                background: isPartnerSpeaking 
-                  ? 'linear-gradient(180deg, #10b981, #06b6d4)' 
-                  : 'linear-gradient(180deg, #6366f1, #a855f7)',
-                animationPlayState: isPartnerSpeaking ? 'running' : 'paused',
-                animationDelay: `${i * 0.15}s`
+                width: 50, height: 50, borderRadius: '50%',
+                background: isMuted ? 'var(--accent)' : 'transparent',
+                border: `1px solid ${isMuted ? 'var(--accent)' : 'var(--rule-strong)'}`,
+                color: isMuted ? '#fff' : 'var(--ink)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
               }}
-            />
-          ))}
-        </div>
+            >
+              {isMuted ? <MicOff size={19} /> : <Mic size={19} />}
+            </button>
 
-        {/* Subtitle / Transcription Ticker */}
-        <div style={{
-          background: 'rgba(255, 255, 255, 0.05)',
-          borderRadius: 16,
-          padding: '12px 18px',
-          width: '100%',
-          minHeight: 70,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          textAlign: 'center',
-          fontSize: '0.88rem',
-          color: '#cbd5e1'
-        }}>
-          {transcriptLog.length > 0 
-            ? `"${transcriptLog[transcriptLog.length - 1].text}"`
-            : "Connecting secure voice channel..."}
-        </div>
+            <button
+              onClick={endCall}
+              aria-label="End call"
+              style={{
+                width: 62, height: 62, borderRadius: '50%',
+                background: 'var(--accent)', border: '1px solid var(--accent)', color: '#fff',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
+              }}
+            >
+              <PhoneOff size={24} />
+            </button>
 
-        {/* In-Call Controls */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 24,
-          marginTop: 24,
-          marginBottom: 12
-        }}>
-          <button
-            onClick={() => setIsMuted(!isMuted)}
-            style={{
-              width: 56,
-              height: 56,
-              borderRadius: '50%',
-              background: isMuted ? 'rgba(239, 68, 68, 0.2)' : 'rgba(255, 255, 255, 0.08)',
-              border: `1px solid ${isMuted ? '#ef4444' : 'var(--border-subtle)'}`,
-              color: isMuted ? '#ef4444' : '#ffffff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer'
-            }}
-          >
-            {isMuted ? <MicOff size={22} /> : <Mic size={22} />}
-          </button>
-
-          {/* End Call Button */}
-          <button
-            onClick={endCall}
-            style={{
-              width: 68,
-              height: 68,
-              borderRadius: '50%',
-              background: '#ef4444',
-              border: 'none',
-              color: '#ffffff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              boxShadow: '0 0 25px rgba(239, 68, 68, 0.6)'
-            }}
-          >
-            <PhoneOff size={28} />
-          </button>
-
-          <button
-            onClick={() => setIsSpeakerOn(!isSpeakerOn)}
-            style={{
-              width: 56,
-              height: 56,
-              borderRadius: '50%',
-              background: isSpeakerOn ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255, 255, 255, 0.08)',
-              border: `1px solid ${isSpeakerOn ? '#6366f1' : 'var(--border-subtle)'}`,
-              color: isSpeakerOn ? '#818cf8' : '#ffffff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer'
-            }}
-          >
-            {isSpeakerOn ? <Volume2 size={22} /> : <VolumeX size={22} />}
-          </button>
+            <button
+              onClick={() => setIsSpeakerOn(!isSpeakerOn)}
+              aria-label={isSpeakerOn ? 'Turn speaker off' : 'Turn speaker on'}
+              style={{
+                width: 50, height: 50, borderRadius: '50%',
+                background: 'transparent',
+                border: `1px solid ${isSpeakerOn ? 'var(--ink)' : 'var(--rule-strong)'}`,
+                color: isSpeakerOn ? 'var(--ink)' : 'var(--ink-3)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
+              }}
+            >
+              {isSpeakerOn ? <Volume2 size={19} /> : <VolumeX size={19} />}
+            </button>
+          </div>
         </div>
       </div>
     );
   }
 
-  // 2. Call Performance Review Screen
+  // 2. Summary
   if (callState === 'ended' && activeContact) {
     return (
-      <div style={{ maxWidth: 700, margin: '24px auto', padding: '32px' }} className="glass-panel">
-        <div style={{ textAlign: 'center', marginBottom: 28 }}>
-          <div style={{
-            width: 70,
-            height: 70,
-            borderRadius: '50%',
-            background: 'rgba(16, 185, 129, 0.15)',
-            border: '2px solid #10b981',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            margin: '0 auto 16px'
-          }}>
-            <Award size={36} color="#10b981" />
-          </div>
-          <h2 style={{ fontSize: '1.8rem', fontWeight: 800, color: '#ffffff', marginBottom: 4 }}>
-            Call Summary & Analysis
-          </h2>
-          <p style={{ color: 'var(--text-secondary)' }}>
-            Phone call with {activeContact.name} concluded successfully!
-          </p>
+      <div className="page" style={{ maxWidth: 720 }}>
+        <div className="page-head" style={{ textAlign: 'left' }}>
+          <div className="kicker">Call ended</div>
+          <h1 className="page-title" style={{ fontSize: '2rem' }}>How the call went</h1>
+          <p className="page-lede">A transcript of your conversation with {activeContact.name}, kept for review.</p>
         </div>
 
-        {/* Scorecard Metrics */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 24 }}>
-          <div style={{ background: 'rgba(15, 23, 42, 0.8)', padding: '16px', borderRadius: 14, textAlign: 'center', border: '1px solid var(--border-subtle)' }}>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: 4 }}>Duration</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#38bdf8' }}>{formatTime(callDuration)}</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', border: '1px solid var(--rule)', marginBottom: 28 }}>
+          <div style={{ padding: '18px 20px', borderRight: '1px solid var(--rule)' }}>
+            <div className="mono">Duration</div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.5rem', marginTop: 2 }}>{formatTime(callDuration)}</div>
           </div>
-          <div style={{ background: 'rgba(15, 23, 42, 0.8)', padding: '16px', borderRadius: 14, textAlign: 'center', border: '1px solid var(--border-subtle)' }}>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: 4 }}>Fluency Score</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#10b981' }}>94%</div>
-          </div>
-          <div style={{ background: 'rgba(15, 23, 42, 0.8)', padding: '16px', borderRadius: 14, textAlign: 'center', border: '1px solid var(--border-subtle)' }}>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: 4 }}>Turns Exchanged</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#f59e0b' }}>{transcriptLog.length}</div>
+          <div style={{ padding: '18px 20px' }}>
+            <div className="mono">Turns exchanged</div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '1.5rem', marginTop: 2 }}>{transcriptLog.length}</div>
           </div>
         </div>
 
-        {/* Transcript Log Preview */}
-        <div style={{ background: 'rgba(15, 23, 42, 0.6)', borderRadius: 14, padding: '16px', marginBottom: 24, maxHeight: 220, overflowY: 'auto' }}>
-          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#94a3b8', marginBottom: 10 }}>TRANSCRIPT HIGHLIGHTS</div>
-          {transcriptLog.map((t, idx) => (
-            <div key={idx} style={{ fontSize: '0.85rem', marginBottom: 8 }}>
-              <strong style={{ color: t.speaker === 'You' ? '#38bdf8' : '#a7f3d0' }}>{t.speaker}:</strong> {t.text}
-            </div>
-          ))}
+        <div style={{ marginBottom: 28 }}>
+          <div className="section-head">
+            <h2 className="section-title">Transcript</h2>
+            <Award size={16} color="var(--accent)" aria-hidden="true" />
+          </div>
+          <div style={{ maxHeight: 300, overflowY: 'auto' }}>
+            {transcriptLog.map((t, idx) => (
+              <div key={idx} style={{ display: 'flex', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--rule)' }}>
+                <span className="mono" style={{ width: 110, flexShrink: 0, color: t.speaker === 'You' ? 'var(--blue)' : 'var(--ink-3)' }}>{t.speaker}</span>
+                <span style={{ fontSize: '0.88rem', color: 'var(--ink-2)' }}>{t.text}</span>
+              </div>
+            ))}
+          </div>
         </div>
 
         <button
@@ -359,66 +299,49 @@ export const CallView: React.FC<CallViewProps> = ({
           className="btn-primary"
           style={{ width: '100%' }}
         >
-          Return to Contacts
+          Back to contacts
         </button>
       </div>
     );
   }
 
-  // 3. Contacts Selection List
+  // 3. Directory
   return (
-    <div style={{ maxWidth: 1100, margin: '0 auto', padding: '32px 20px' }}>
-      <div style={{ marginBottom: 28 }}>
-        <h1 style={{ fontSize: '2rem', fontWeight: 800, color: '#ffffff', marginBottom: 8 }}>
-          Realistic Phone Call Simulator
-        </h1>
-        <p style={{ color: 'var(--text-secondary)' }}>
-          Experience spontaneous voice conversations over simulated phone calls with background audio, waveform visualizers, and phone controls.
+    <div className="page">
+      <div className="page-head">
+        <div className="kicker">Phone calls</div>
+        <h1 className="page-title">Call someone</h1>
+        <p className="page-lede">
+          A voice-only conversation with no text to fall back on. Each contact answers the phone already in character.
         </p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 20 }}>
+      <div style={{ borderTop: '1px solid var(--rule)' }}>
         {contacts.map(c => (
-          <div key={c.id} className="glass-panel" style={{ padding: '24px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14 }}>
-                <div style={{
-                  width: 56,
-                  height: 56,
-                  borderRadius: '50%',
-                  background: 'linear-gradient(135deg, #6366f1, #06b6d4)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}>
-                  <IconFromName name={c.avatar} size={24} color="#ffffff" />
-                </div>
-                <div>
-                  <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: '#ffffff' }}>
-                    {c.name}
-                  </h3>
-                  <div style={{ fontSize: '0.82rem', color: '#38bdf8' }}>
-                    {c.role}
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: '#10b981' }}>
-                    {c.phoneStatus}
-                  </div>
-                </div>
+          <article key={c.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 200px', gap: 24, alignItems: 'center', padding: '20px 0', borderBottom: '1px solid var(--rule)' }}>
+            <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
+              <div style={{
+                width: 44, height: 44, borderRadius: '50%', flexShrink: 0,
+                border: '1px solid var(--rule-strong)', display: 'flex', alignItems: 'center', justifyContent: 'center'
+              }}>
+                <IconFromName name={c.avatar} size={19} color="var(--ink-2)" />
               </div>
-
-              <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 18 }}>
-                {c.scenario}
-              </p>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+                  <h2 style={{ fontSize: '1.2rem', fontWeight: 600 }}>{c.name}</h2>
+                  <span className="mono">{c.role}</span>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: 'var(--green)' }}>{c.phoneStatus}</span>
+                </div>
+                <p style={{ fontSize: '0.86rem', color: 'var(--ink-2)', marginTop: 4, maxWidth: '64ch' }}>
+                  {c.scenario}
+                </p>
+              </div>
             </div>
 
-            <button
-              onClick={() => startCall(c)}
-              className="btn-primary"
-              style={{ width: '100%', background: 'linear-gradient(135deg, #10b981, #059669)' }}
-            >
-              <Phone size={18} /> Call {c.name.split(' ')[0]}
+            <button onClick={() => startCall(c)} className="btn-secondary">
+              <Phone size={15} /> Call {c.name}
             </button>
-          </div>
+          </article>
         ))}
       </div>
     </div>

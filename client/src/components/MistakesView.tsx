@@ -1,10 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  AlertCircle, 
   CheckCircle2, 
-  Sparkles, 
-  Filter, 
-  BookOpen, 
   ArrowRight,
   ShieldCheck
 } from 'lucide-react';
@@ -12,18 +8,18 @@ import { IMistakeItem } from '../types';
 import { fetchMistakes, resolveMistake } from '../services/api';
 import { speechService } from '../services/speech';
 
-export const MistakesView: React.FC = () => {
+export const MistakesView: React.FC<{ language: string }> = ({ language }) => {
   const [mistakes, setMistakes] = useState<IMistakeItem[]>([]);
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<'all' | 'unresolved' | 'resolved'>('unresolved');
 
   useEffect(() => {
     loadMistakes();
-  }, []);
+  }, [language]);
 
   const loadMistakes = async () => {
     try {
-      const data = await fetchMistakes();
+      const data = await fetchMistakes(language);
       setMistakes(data);
     } catch (e) {
       console.error(e);
@@ -51,155 +47,130 @@ export const MistakesView: React.FC = () => {
   const unresolvedCount = mistakes.filter(m => !m.resolved).length;
 
   return (
-    <div style={{ maxWidth: 1000, margin: '0 auto', padding: '32px 20px' }}>
-      {/* Header */}
-      <div style={{ marginBottom: 28, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+    <div className="page page--narrow">
+      <div className="page-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 16 }}>
         <div>
-          <h1 style={{ fontSize: '2rem', fontWeight: 800, color: '#ffffff', marginBottom: 4 }}>
-            Grammar Mistake Tracker
-          </h1>
-          <p style={{ color: 'var(--text-secondary)' }}>
-            Every mistake you make during voice or text sessions is captured here with targeted explanations to eliminate recurring errors.
+          <div className="kicker">Corrections</div>
+          <h1 className="page-title">Your mistake log</h1>
+          <p className="page-lede">
+            Every correction from a chat or call, kept in one place. Mark one as mastered once you can use the rule without thinking.
           </p>
         </div>
 
-        <div style={{
-          background: unresolvedCount > 0 ? 'rgba(239, 68, 68, 0.15)' : 'rgba(16, 185, 129, 0.15)',
-          padding: '8px 16px',
-          borderRadius: 12,
-          border: `1px solid ${unresolvedCount > 0 ? 'rgba(239, 68, 68, 0.3)' : 'rgba(16, 185, 129, 0.3)'}`,
-          color: unresolvedCount > 0 ? '#f87171' : '#4ade80',
-          fontWeight: 700,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6
-        }}>
-          {unresolvedCount > 0 ? <AlertCircle size={18} /> : <ShieldCheck size={18} />}
-          <span>{unresolvedCount} Points to Review</span>
+        <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', textAlign: 'right', color: unresolvedCount > 0 ? 'var(--accent-ink)' : 'var(--green)' }}>
+          {unresolvedCount > 0 ? <>{unresolvedCount} to review</> : <>All clear</>}
         </div>
       </div>
 
-      {/* Filter Tabs */}
-      <div className="glass-panel" style={{ padding: '14px 20px', marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {['all', 'grammar', 'tense', 'preposition', 'vocabulary'].map(cat => (
-            <button
-              key={cat}
-              onClick={() => setFilterCategory(cat)}
-              style={{
-                background: filterCategory === cat ? 'rgba(99, 102, 241, 0.3)' : 'rgba(255, 255, 255, 0.05)',
-                color: filterCategory === cat ? '#ffffff' : 'var(--text-secondary)',
-                border: filterCategory === cat ? '1px solid #6366f1' : '1px solid var(--border-subtle)',
-                borderRadius: 8,
-                padding: '6px 12px',
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                cursor: 'pointer'
-              }}
-            >
-              {cat.toUpperCase()}
-            </button>
-          ))}
+      {/* Filters */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, paddingBottom: 14, borderBottom: '1px solid var(--ink)' }}>
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+          {['all', 'grammar', 'tense', 'preposition', 'vocabulary'].map(cat => {
+            const active = filterCategory === cat;
+            return (
+              <button
+                key={cat}
+                onClick={() => setFilterCategory(cat)}
+                aria-pressed={active}
+                style={{
+                  background: active ? 'var(--ink)' : 'transparent',
+                  color: active ? 'var(--paper)' : 'var(--ink-3)',
+                  border: '1px solid ' + (active ? 'var(--ink)' : 'var(--rule)'),
+                  borderRadius: 2,
+                  padding: '4px 9px',
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                  textTransform: 'capitalize'
+                }}
+              >
+                {cat}
+              </button>
+            );
+          })}
         </div>
 
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div style={{ display: 'flex', gap: 14 }}>
           {(['unresolved', 'resolved', 'all'] as const).map(st => (
             <button
               key={st}
               onClick={() => setFilterStatus(st)}
+              aria-pressed={filterStatus === st}
               style={{
-                background: filterStatus === st ? 'rgba(255, 255, 255, 0.15)' : 'transparent',
-                color: filterStatus === st ? '#ffffff' : 'var(--text-muted)',
-                border: 'none',
-                borderRadius: 6,
-                padding: '4px 10px',
+                background: 'transparent',
+                border: 0,
+                borderBottom: filterStatus === st ? '1px solid var(--ink)' : '1px solid transparent',
+                color: filterStatus === st ? 'var(--ink)' : 'var(--ink-3)',
+                padding: '3px 0',
                 fontSize: '0.78rem',
-                fontWeight: 600,
-                cursor: 'pointer'
+                cursor: 'pointer',
+                textTransform: 'capitalize'
               }}
             >
-              {st.charAt(0).toUpperCase() + st.slice(1)}
+              {st}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Mistakes List */}
       {filteredMistakes.length === 0 ? (
-        <div className="glass-panel" style={{ padding: '48px 24px', textAlign: 'center', color: 'var(--text-muted)' }}>
-          <ShieldCheck size={40} color="#10b981" style={{ margin: '0 auto 12px' }} />
-          <h3 style={{ color: '#ffffff', marginBottom: 6 }}>No errors in this filter</h3>
-          <p style={{ fontSize: '0.85rem' }}>Either you haven't made any mistakes yet or all items are resolved. Keep speaking!</p>
+        <div style={{ padding: '64px 0' }}>
+          <ShieldCheck size={22} color="var(--green)" aria-hidden="true" />
+          <h2 style={{ fontSize: '1.35rem', margin: '12px 0 6px' }}>Nothing to correct here</h2>
+          <p style={{ color: 'var(--ink-2)', maxWidth: '52ch' }}>
+            {filterStatus === 'unresolved'
+              ? 'No open corrections. New ones appear as soon as you make them in a session.'
+              : 'No corrections match this filter. Try a different category.'}
+          </p>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div>
           {filteredMistakes.map(m => (
-            <div
+            <article
               key={m._id}
-              className="glass-panel"
               style={{
-                padding: '20px 24px',
-                borderLeft: m.resolved ? '4px solid #10b981' : '4px solid #ef4444'
+                padding: '20px 0',
+                borderBottom: '1px solid var(--rule)',
+                borderLeft: `2px solid ${m.resolved ? 'var(--green)' : 'var(--accent)'}`,
+                paddingLeft: 16
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span className="badge-level" style={{
-                    background: m.category === 'tense' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(99, 102, 241, 0.15)',
-                    color: m.category === 'tense' ? '#fbbf24' : '#818cf8'
-                  }}>
-                    {m.category.toUpperCase()}
+                  <span className="mono" style={{ color: m.category === 'tense' ? 'var(--gold)' : 'var(--ink-3)' }}>
+                    {m.category}
                   </span>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                    Mode: {m.contextMode}
-                  </span>
+                  <span className="mono">from {m.contextMode}</span>
                 </div>
 
                 {!m.resolved ? (
                   <button
                     onClick={() => handleResolve(m._id)}
                     className="btn-secondary"
-                    style={{ padding: '4px 10px', fontSize: '0.75rem', color: '#34d399' }}
+                    style={{ padding: '4px 10px', fontSize: '0.76rem' }}
                   >
-                    <CheckCircle2 size={14} /> Mark as Mastered
+                    <CheckCircle2 size={13} /> Mark as mastered
                   </button>
                 ) : (
-                  <span style={{ fontSize: '0.75rem', color: '#10b981', fontWeight: 700 }}>
-                    <CheckCircle2 size={14} style={{ verticalAlign: 'text-bottom', marginRight: 4 }} /> MASTERED
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontFamily: 'var(--font-mono)', fontSize: '0.7rem', color: 'var(--green)' }}>
+                    <CheckCircle2 size={13} /> mastered
                   </span>
                 )}
               </div>
 
-              {/* Comparison */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
-                <div style={{
-                  background: 'rgba(239, 68, 68, 0.1)',
-                  padding: '6px 12px',
-                  borderRadius: 8,
-                  color: '#fca5a5',
-                  textDecoration: 'line-through',
-                  fontSize: '0.9rem'
-                }}>
-                  "{m.originalText}"
-                </div>
-                <ArrowRight size={16} color="var(--text-muted)" />
-                <div style={{
-                  background: 'rgba(16, 185, 129, 0.12)',
-                  padding: '6px 12px',
-                  borderRadius: 8,
-                  color: '#86efac',
-                  fontWeight: 600,
-                  fontSize: '0.9rem'
-                }}>
-                  "{m.correctedText}"
-                </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                <span style={{ textDecoration: 'line-through', color: 'var(--ink-3)', fontSize: '0.94rem' }}>
+                  {m.originalText}
+                </span>
+                <ArrowRight size={13} color="var(--accent)" aria-label="becomes" />
+                <span style={{ color: 'var(--ink)', fontWeight: 600, fontSize: '0.94rem' }}>
+                  {m.correctedText}
+                </span>
               </div>
 
-              {/* Rule Explanation */}
-              <p style={{ fontSize: '0.85rem', color: '#cbd5e1', lineHeight: 1.5 }}>
+              <p style={{ fontSize: '0.86rem', color: 'var(--ink-2)', fontFamily: 'var(--font-display)', fontStyle: 'italic', maxWidth: '68ch' }}>
                 {m.explanation}
               </p>
-            </div>
+            </article>
           ))}
         </div>
       )}

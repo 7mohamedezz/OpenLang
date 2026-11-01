@@ -2,6 +2,7 @@ import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IMistakeItem extends Document {
   userId: string;
+  language: string;
   originalText: string;
   correctedText: string;
   explanation: string;
@@ -12,7 +13,8 @@ export interface IMistakeItem extends Document {
 }
 
 const MistakeItemSchema: Schema = new Schema({
-  userId: { type: String, required: true, default: 'default_user' },
+  userId: { type: String, required: true },
+  language: { type: String, required: true, default: 'en' },
   originalText: { type: String, required: true },
   correctedText: { type: String, required: true },
   explanation: { type: String, required: true },
@@ -26,5 +28,7 @@ const MistakeItemSchema: Schema = new Schema({
 }, {
   timestamps: true
 });
+
+MistakeItemSchema.index({ userId: 1, language: 1, createdAt: -1 });
 
 export const MistakeItem = mongoose.model<IMistakeItem>('MistakeItem', MistakeItemSchema);

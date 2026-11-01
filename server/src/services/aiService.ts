@@ -1,4 +1,5 @@
-import { ROLEPLAY_SCENARIOS, CHARACTERS, DEBATE_TOPICS } from '../data/learningModesData';
+import { buildTutorPrompt } from './prompts';
+import { LearningModes } from '../content/types';
 
 async function listGeminiModels(apiKey: string): Promise<string[]> {
   const models: string[] = [];
@@ -52,6 +53,48 @@ function requireAIReply(reply: unknown): string {
   return reply.trim();
 }
 
+const FEEDBACK_CATEGORIES: IFeedbackItem['category'][] = ['grammar', 'vocabulary', 'tense', 'preposition', 'pronunciation'];
+
+function isText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function textList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter(isText) : [];
+}
+
+function parseAIJson(raw: string): any {
+  // Models sometimes wrap JSON in a markdown fence despite the prompt.
+  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+  return JSON.parse(cleaned);
+}
+
+// Normalize model output once so a missing field cannot fail the database write later.
+function normalizeAIResult(parsed: any, userLevel: string): IAIResponse {
+  const feedback = Array.isArray(parsed?.feedback) ? parsed.feedback : [];
+  const vocabulary = Array.isArray(parsed?.vocabularyHighlights) ? parsed.vocabularyHighlights : [];
+  return {
+    reply: requireAIReply(parsed?.reply),
+    feedback: feedback
+      .filter((item: any) => isText(item?.original) && isText(item?.corrected) && isText(item?.explanation))
+      .map((item: any) => ({
+        original: item.original,
+        corrected: item.corrected,
+        explanation: item.explanation,
+        category: FEEDBACK_CATEGORIES.includes(item.category) ? item.category : 'grammar'
+      })),
+    betterAlternatives: textList(parsed?.betterAlternatives),
+    suggestedStarters: textList(parsed?.suggestedStarters),
+    vocabularyHighlights: vocabulary
+      .filter((item: any) => isText(item?.word) && isText(item?.definition))
+      .map((item: any) => ({
+        word: item.word,
+        definition: item.definition,
+        level: isText(item.level) ? item.level : userLevel
+      }))
+  };
+}
+
 export interface IFeedbackItem {
   original: string;
   corrected: string;
@@ -79,7 +122,10 @@ export interface IGenerateAITutorParams {
   mode: 'chat' | 'roleplay' | 'characters' | 'debates' | 'call' | 'lesson';
   contextId?: string;
   lessonContext?: string;
+  modes?: LearningModes;
   userLevel: 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
+  targetLanguage?: string; // display name, e.g. 'English'
+  nativeLanguage?: string; // display name, e.g. 'Spanish'
   apiKey?: string;
   provider?: 'groq' | 'openai' | 'gemini' | 'custom' | 'builtin';
   model?: string;
@@ -97,7 +143,10 @@ export async function generateAITutorResponse(params: IGenerateAITutorParams): P
     mode, 
     contextId, 
     lessonContext,
+    modes,
     userLevel, 
+    targetLanguage = 'English',
+    nativeLanguage = 'English',
     apiKey, 
     provider, 
     model, 
@@ -108,86 +157,18 @@ export async function generateAITutorResponse(params: IGenerateAITutorParams): P
     temperature = 0.7
   } = params;
 
-  // 1. Build Persona and Instructions based on Mode, Level, Persona and Strictness
-  let personaDescription = 'Warm, encouraging, and patient English language tutor.';
-  if (tutorPersona === 'academic') {
-    personaDescription = 'Prestigious Oxford linguist and formal scholar. Speak with eloquent, polished vocabulary.';
-  } else if (tutorPersona === 'coach') {
-    personaDescription = 'Dynamic executive communication coach. Focus on punchy, high-impact English and professional clarity.';
-  } else if (tutorPersona === 'casual') {
-    personaDescription = 'Friendly native English peer. Use everyday natural phrasing, contemporary idioms, and friendly humor.';
-  }
-
-  let strictnessInstruction = 'Balanced correction: Gently correct clear grammatical or vocabulary mistakes while praising good attempts.';
-  if (correctionStrictness === 'gentle') {
-    strictnessInstruction = 'Gentle correction: Only point out errors that impair comprehension. Prioritize conversational fluency and building the student\'s confidence.';
-  } else if (correctionStrictness === 'strict') {
-    strictnessInstruction = 'Meticulous correction: Identify every grammatical inconsistency, unnatural preposition, or awkward phrasing. Provide precise native alternatives.';
-  }
-
-  let lengthInstruction = 'Keep replies to 2-3 sentences, followed by an engaging question to keep the conversation flowing.';
-  if (responseLength === 'concise' || mode === 'call') {
-    lengthInstruction = 'Keep replies short, punchy, and conversational (1-2 sentences maximum, like a quick phone conversation).';
-  } else if (responseLength === 'detailed') {
-    lengthInstruction = 'Provide a rich, detailed response (3-5 sentences) with thoughtful expansion on ideas.';
-  }
-
-  let systemPrompt = `You are a world-class AI English tutor.
-Persona: ${personaDescription}
-Student CEFR Level: ${userLevel} (Adapt your vocabulary and complexity appropriately for an ${userLevel} student).
-Feedback Strictness: ${strictnessInstruction}
-Length Guideline: ${lengthInstruction}`;
-
-  if (mode === 'roleplay' && contextId) {
-    const scenario = ROLEPLAY_SCENARIOS.find(s => s.id === contextId);
-    if (scenario) {
-      systemPrompt += `\nRoleplay Scenario: "${scenario.title}". You are playing "${scenario.partnerRole}". The student is playing "${scenario.userRole}". Stay strictly in character while maintaining a supportive tutor tone.`;
-    }
-  } else if (mode === 'characters' && contextId) {
-    const character = CHARACTERS.find(c => c.id === contextId);
-    if (character) {
-      systemPrompt += `\nYou are roleplaying as ${character.name} (${character.tagline}, ${character.era}). Personality: ${character.personality}. Speaking style: ${character.speakingStyle}. Stay in character while speaking clear English appropriate for level ${userLevel}.`;
-    }
-  } else if (mode === 'debates' && contextId) {
-    const debate = DEBATE_TOPICS.find(d => d.id === contextId);
-    if (debate) {
-      systemPrompt += `\nYou are a sharp, articulate debate opponent in an Oxford-style debate on: "${debate.title}". Stance to defend: "${debate.conStance}". Evaluate the user's arguments critically, challenge assumptions logically, and encourage them to elaborate using sophisticated vocabulary.`;
-    }
-  } else if (mode === 'call') {
-    systemPrompt += `\nYou are on a realistic smartphone phone call. Keep responses brief, conversational, and natural like a real phone call (1-2 sentences per turn). Use natural conversational fillers when appropriate.`;
-  }
-  if (lessonContext) {
-    systemPrompt += `\nLesson context: ${lessonContext.slice(0, 4000)}. Keep every reply tied to this scene and the student's latest message.`;
-  }
-
-  const systemInstructions = `${systemPrompt}
-
-CRITICAL: You must reply strictly in valid JSON with EXACTLY this structure (no markdown wrappers outside JSON):
-{
-  "reply": "Your conversational response in character to the student",
-  "feedback": [
-    {
-      "original": "mistaken phrase or word from the user message, or leave array empty if user had no grammatical mistakes",
-      "corrected": "corrected version",
-      "explanation": "clear 1-sentence pedagogical explanation of why this was corrected",
-      "category": "grammar"
-    }
-  ],
-  "betterAlternatives": [
-    "A more natural or native-sounding alternative to express what the user said"
-  ],
-  "suggestedStarters": [
-    "Suggested response 1 that user can click to say next",
-    "Suggested response 2 that user can click to say next"
-  ],
-  "vocabularyHighlights": [
-    {
-      "word": "interesting new word from your reply",
-      "definition": "brief definition",
-      "level": "${userLevel}"
-    }
-  ]
-}`;
+  const systemInstructions = buildTutorPrompt({
+    targetLanguage,
+    nativeLanguage,
+    userLevel,
+    mode,
+    contextId,
+    lessonContext,
+    modes,
+    correctionStrictness,
+    tutorPersona,
+    responseLength
+  });
 
   if (provider === 'builtin') {
     throw new Error('Built-in scripted replies are disabled. Select an AI provider and save its API key in settings.');
@@ -241,6 +222,7 @@ CRITICAL: You must reply strictly in valid JSON with EXACTLY this structure (no 
         const apiResponse = await fetch(endpoint, {
           method: 'POST',
           headers,
+          signal: AbortSignal.timeout(20000),
           body: JSON.stringify({
             model: activeModel,
             response_format: { type: 'json_object' },
@@ -258,14 +240,7 @@ CRITICAL: You must reply strictly in valid JSON with EXACTLY this structure (no 
           const data = (await apiResponse.json()) as any;
           const rawContent = data.choices?.[0]?.message?.content;
           if (rawContent) {
-            const parsed = JSON.parse(rawContent);
-            return {
-              reply: requireAIReply(parsed.reply),
-              feedback: Array.isArray(parsed.feedback) ? parsed.feedback : [],
-              betterAlternatives: Array.isArray(parsed.betterAlternatives) ? parsed.betterAlternatives : [],
-              suggestedStarters: Array.isArray(parsed.suggestedStarters) ? parsed.suggestedStarters : [],
-              vocabularyHighlights: Array.isArray(parsed.vocabularyHighlights) ? parsed.vocabularyHighlights : []
-            };
+            return normalizeAIResult(parseAIJson(rawContent), userLevel);
           }
           throw new Error(`${activeProvider} returned no message content.`);
         } else {
@@ -351,14 +326,7 @@ CRITICAL: You must reply strictly in valid JSON with EXACTLY this structure (no 
           const data = (await geminiResponse.json()) as any;
           const candidateText = data.candidates?.[0]?.content?.parts?.[0]?.text;
           if (candidateText) {
-            const parsed = JSON.parse(candidateText);
-            return {
-              reply: requireAIReply(parsed.reply),
-              feedback: Array.isArray(parsed.feedback) ? parsed.feedback : [],
-              betterAlternatives: Array.isArray(parsed.betterAlternatives) ? parsed.betterAlternatives : [],
-              suggestedStarters: Array.isArray(parsed.suggestedStarters) ? parsed.suggestedStarters : [],
-              vocabularyHighlights: Array.isArray(parsed.vocabularyHighlights) ? parsed.vocabularyHighlights : []
-            };
+            return normalizeAIResult(parseAIJson(candidateText), userLevel);
           }
           throw new Error('Gemini returned no message content.');
         } else if (geminiResponse) {
@@ -427,6 +395,7 @@ export async function testAIConnection(params: {
       const res = await fetch(endpoint, {
         method: 'POST',
         headers,
+        signal: AbortSignal.timeout(20000),
         body: JSON.stringify({
           model: targetModel,
           messages: [{ role: 'user', content: 'Reply with the single word "OK"' }],
