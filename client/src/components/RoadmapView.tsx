@@ -142,6 +142,9 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
               {unit.lessons.map(lesson => {
                 const isCompleted = progress?.completedLessons.includes(lesson.id);
 
+                const isReviewed = lesson.contentStatus === 'reviewed';
+                const isAuthored = lesson.contentStatus === 'authored';
+
                 return (
                   <article
                     key={lesson.id}
@@ -158,7 +161,7 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                         <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: isCompleted ? 'var(--green)' : 'var(--ink-3)' }}>
                           {isCompleted ? <CheckCircle2 size={13} aria-hidden="true" /> : <Circle size={13} aria-hidden="true" />}
-                          {isCompleted ? 'complete' : 'available'}
+                          {isCompleted ? 'complete' : isReviewed ? 'ready to study' : isAuthored ? 'authored · needs review' : 'preview · draft'}
                         </span>
                         <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', color: 'var(--gold)' }}>
                           +{lesson.xpReward} XP
@@ -193,11 +196,13 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
 
                     <button
                       onClick={() => onStartLesson(lesson, currentLevelData.level)}
+                      disabled={!isReviewed}
                       className={isCompleted ? 'btn-secondary' : 'btn-primary'}
-                      style={{ width: '100%' }}
+                      style={{ width: '100%', opacity: isReviewed ? 1 : 0.55, cursor: isReviewed ? 'pointer' : 'not-allowed' }}
+                      title={isReviewed ? undefined : 'This lesson is a draft and is not ready to study yet.'}
                     >
                       <Play size={14} fill="currentColor" aria-hidden="true" />
-                      {isCompleted ? 'Practise again' : 'Start lesson'}
+                      {isCompleted ? 'Practise again' : isReviewed ? 'Start lesson' : isAuthored ? 'Needs review' : 'Draft · not ready'}
                     </button>
                   </article>
                 );

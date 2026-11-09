@@ -1,0 +1,37 @@
+name: Lesson feedback
+description: Report confusing, incorrect, or inaccessible course content
+title: "[Lesson feedback]: "
+labels: ["course-content", "feedback"]
+body:
+  - type: input
+    id: lesson
+    attributes:
+      label: Lesson ID or title
+      placeholder: en-a1-u1-l1
+    validations:
+      required: true
+  - type: dropdown
+    id: issue_type
+    attributes:
+      label: What happened?
+      options:
+        - An instruction was confusing
+        - An answer or explanation seems incorrect
+        - A translation or example sounds unnatural
+        - Audio, speech, or accessibility problem
+        - The lesson goal did not match the activities
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What did you expect, and what happened?
+      description: Include the prompt or phrase if useful. Do not include names, contact details, or other personal information.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested change
+      description: Optional. A suggested correction helps maintainers act quickly.

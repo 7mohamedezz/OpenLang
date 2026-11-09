@@ -297,6 +297,7 @@ function structuredLesson(level: Level['level'], unit: number, order: number, se
     description: seedData.description,
     objective: seedData.objective,
     xpReward: 35 + (['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].indexOf(level) * 10),
+    contentStatus: 'draft',
     grammarFocus: seedData.grammar,
     keyVocabulary: seedData.vocabulary.map(([term]) => term),
     grammar: [{
@@ -385,6 +386,7 @@ function enrichLegacy(level: Level['level'], lesson: Lesson): Lesson {
   }));
   return {
     ...lesson,
+    contentStatus: 'draft',
     grammar: [{ id: `${lesson.id}-g1`, title: grammar, explanation: `In this lesson, practise ${grammar.toLowerCase()}.`, examples: [{ target: scenario.starter }] }],
     vocabulary,
     exercises: [

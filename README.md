@@ -1,6 +1,8 @@
 # OpenLang — AI Language Tutor (A1 to C2 English)
 
-An open-source, full-stack AI language learning platform built with **React**, **Node.js**, **TypeScript**, and **MongoDB (Mongoose)**, featuring real-time voice conversations, structured CEFR roadmap progression, and multiple practice modes.
+An open-source language learning platform built with **React**, **Node.js**, **TypeScript**, and **MongoDB (Mongoose)**. OpenLang combines structured CEFR course content, lesson practice, review, and optional AI-supported conversation.
+
+The product roadmap prioritizes a dependable, reviewed English learning path before adding more languages. See [`docs/PRODUCT_ROADMAP.md`](docs/PRODUCT_ROADMAP.md) for the staged plan and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for implementation status.
 
 Courses live in `server/src/content/<language>/`. English is the first pack; adding a language means adding a folder and one registry entry, not changing app code. The design is documented in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -16,7 +18,7 @@ Courses live in `server/src/content/<language>/`. English is the first pack; add
 - **C1 Advanced**: Executive diplomacy, negotiations, Socratic rhetoric, subtle nuance.
 - **C2 Mastery**: Philosophical paradoxes, British vs. American wit, irony, and rapid spontaneous fluency.
 - **Progress Tracking**: XP rewards, streak counter with flame animation, completed lesson tracking, and level upgrades.
-- **Structured English Course**: 6 CEFR levels, 3 units per level, and 15 lessons per unit (270 lessons total), with grammar, vocabulary, exercises, and conversation outcomes.
+- **English roadmap**: 6 CEFR levels, 3 units per level, and 15 lesson entries per unit. Content depth varies; the roadmap count does not mean every lesson is equally complete. See the architecture doc for current content status.
 
 ### 2. Comprehensive Learning Modes
 - 💬 **Interactive Chat**: Free-form conversation with real-time speech-to-text, TTS playback, grammar corrections, and native-sounding alternatives.

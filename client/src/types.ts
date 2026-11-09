@@ -74,6 +74,8 @@ export interface ILesson {
   description: string;
   objective: string;
   xpReward: number;
+  contentStatus?: 'draft' | 'authored' | 'reviewed';
+  review?: { reviewer: string; reviewedAt: string; notes: string };
   // Derived by the API from grammar[]/vocabulary[] when the lesson authors the rich form.
   grammarFocus: string;
   keyVocabulary: string[];

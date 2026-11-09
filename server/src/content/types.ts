@@ -43,6 +43,8 @@ export interface Lesson {
   description: string;
   objective: string;
   xpReward: number;
+  contentStatus?: 'draft' | 'authored' | 'reviewed';
+  review?: { reviewer: string; reviewedAt: string; notes: string };
   // Legacy summary fields used by the roadmap cards and the chat bridge.
   // New content should author grammar[] and vocabulary[] instead; the API derives
   // these two fields from them when they are missing.

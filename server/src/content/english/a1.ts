@@ -1,4 +1,5 @@
 import { Level } from '../types';
+import { createA1Unit1Lessons } from './a1-unit1';
 
 export const A1: Level = {
   level: 'A1',
@@ -29,6 +30,7 @@ export const A1: Level = {
           description: 'Learn how to greet someone, say your name, and ask how they are doing.',
           objective: 'Greet the AI, state your name, and ask one friendly question.',
           xpReward: 30,
+          contentStatus: 'authored',
           grammar: [
             {
               id: 'en-a1-u1-l1-g1',
@@ -154,7 +156,8 @@ export const A1: Level = {
             starter: 'I am from Tokyo in Japan. It is a big and vibrant city.',
             questions: ['Where do you live right now?', 'Is your hometown big or small?']
           }
-        }
+        },
+        ...createA1Unit1Lessons()
       ]
     },
     {

@@ -412,3 +412,13 @@ The content validator enforces the minimum unit, lesson, vocabulary, and exercis
 - `complete-lesson` accepts any lesson in the course; completion remains idempotent so revisiting a lesson cannot award its XP twice.
 - The roadmap shows progress per unit, displays lesson numbers, and uses the same lesson order as the content validator.
 - A1 and B2 use explicit domain units plus level-specific extension grammar and vocabulary, so their 15-lesson units progress from instruction to listening, production, correction, opinion, and review instead of repeating one exercise shape.
+
+## 17. Product roadmap delivery status
+
+See [`PRODUCT_ROADMAP.md`](PRODUCT_ROADMAP.md) for staged product goals and [`CONTENT_CONTRIBUTING.md`](CONTENT_CONTRIBUTING.md) for the authoring and review checklist.
+
+- Course entries carry `contentStatus`: generated/legacy expansion defaults to `draft`; written but unreviewed content is `authored`; only `reviewed` lessons can be started from the roadmap.
+- Reviewed lessons require reviewer name, review date, and notes. This is an editorial record, not evidence of learning efficacy.
+- A1 Unit 1 now has fifteen lesson entries. Thirteen new entries are authored and need review; the original lessons also need review for the initial Arabic-speaking adult audience. No lesson is currently claimed as reviewed.
+- Other generated English entries remain scaffolding and are unavailable to start until reviewed.
+- Learner research and contributor community work require real participants and maintainers; they cannot be completed by repository changes alone.

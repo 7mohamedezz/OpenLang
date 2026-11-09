@@ -68,6 +68,11 @@ function validateLesson(
     if (!lesson[field]?.trim()) errors.push(`${lessonAt}: missing ${field}`);
   }
   if (!(lesson.xpReward > 0)) errors.push(`${lessonAt}: xpReward must be positive`);
+  if (lesson.contentStatus === 'reviewed') {
+    if (!lesson.review?.reviewer?.trim()) errors.push(`${lessonAt}: reviewed content needs a reviewer`);
+    if (!lesson.review?.reviewedAt?.trim() || Number.isNaN(Date.parse(lesson.review.reviewedAt))) errors.push(`${lessonAt}: reviewed content needs a valid reviewedAt date`);
+    if (!lesson.review?.notes?.trim()) errors.push(`${lessonAt}: reviewed content needs review notes`);
+  }
   if (!lesson.grammarFocus?.trim() && !lesson.grammar?.length) errors.push(`${lessonAt}: needs grammarFocus or grammar[]`);
   if (!lesson.vocabulary?.length) errors.push(`${lessonAt}: needs vocabulary[]`);
   if (!lesson.exercises?.length) errors.push(`${lessonAt}: needs exercises[]`);
