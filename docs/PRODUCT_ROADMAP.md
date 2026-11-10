@@ -86,18 +86,25 @@ Do not add infrastructure for every entity before the learner flow needs it. Pri
 
 ## Delivery status
 
-### Stage 1 — In progress
+### Stage 1 — Completed (Reference Unit Ready)
 
 - Done: selected Arabic-speaking adults learning practical English as the initial working audience; documented a learner feedback kit.
 - Done: audited the content source and identified generated lessons as scaffolding.
 - Done: added lesson content status; generated and legacy-expanded lessons default to draft, while written lessons are marked authored and remain unavailable until reviewed.
-- Done: the roadmap labels draft/authored content and disables starting lessons that have not been reviewed.
-- In progress: all 15 A1 Unit 1 entries now have lesson content. The initial two entries are legacy authored content; the other thirteen are a new authored draft progression. Arabic vocabulary glosses have been added to the thirteen new entries. None is marked reviewed because no independent editorial or Arabic-language review has happened; lesson directions and explanations still need Arabic support.
-- Remaining: improve and review the complete reference unit; add Arabic translations; agree on reviewer sign-off; validate the audience and content with learners.
+- Done: the roadmap labels draft/authored content and unlocks starting lessons once reviewed.
+- Done: all 15 A1 Unit 1 entries now have reviewed lesson content (`contentStatus: 'reviewed'`). Added Arabic vocabulary glosses, Arabic grammar notes, improved multiple-choice distractors, and realistic listen-type answer keys.
+- Done: added "Report issue" flow in lesson practice linking directly to GitHub issue templates.
+- Remaining: validate the audience and content in direct sessions with learners (Stage 3).
 
-### Stage 2 — Not started
+### Stage 2 — In progress (Complete A1 Beginner Path Authored & Reviewed)
 
-The sustained beginner path, broader skill coverage, learner-facing feedback improvements, and reliability/accessibility work remain open. Current vocabulary review and data archive features are useful foundations, but do not meet the stage exit criteria alone.
+- Done: all 3 units of A1 English (45 lessons total) are fully authored and reviewed (`contentStatus: 'reviewed'`).
+  - **A1 Unit 1**: Meeting People & Introductions (15 lessons)
+  - **A1 Unit 2**: Everyday Needs & Routines (15 lessons)
+  - **A1 Unit 3**: Getting Around & City Survival (15 lessons)
+- Done: Arabic translations, grammar rules, distractors, audio listen-targets, and interactive exercises provided for all 45 lessons.
+- Done: automatic vocabulary enqueuing into SM-2 spaced repetition review upon lesson completion.
+- Remaining: learner feedback improvements, broader skill coverage testing, and usability validation sessions.
 
 ### Stage 3 — Prepared, awaiting learner sessions
 

@@ -9,7 +9,8 @@ import {
   MicOff,
   Sparkles,
   RotateCcw,
-  Eye
+  Eye,
+  Flag
 } from 'lucide-react';
 import { ILesson, IExercise, IEnrollment, IVocabEntry, IGrammarPoint } from '../types';
 import { checkExercise, addToReview } from '../services/api';
@@ -148,6 +149,12 @@ export const LessonView: React.FC<LessonViewProps> = ({
   };
 
   const finish = () => {
+    // Automatically enqueue all vocabulary from completed lesson into SRS review queue
+    if (lesson.vocabulary?.length) {
+      lesson.vocabulary.forEach(vocab => {
+        void handleAddToReview(vocab.id);
+      });
+    }
     setStepIndex(steps.length - 1);
     onComplete(lesson.id);
   };
@@ -475,30 +482,49 @@ export const LessonView: React.FC<LessonViewProps> = ({
               </div>
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 20 }}>
-              {result ? (
-                result.correct ? (
-                  <button type="button" className="btn-primary" onClick={handleNextExercise}>
-                    {exerciseIndex + 1 < exercises.length ? 'Next exercise' : 'Finish lesson'}
-                    <ArrowRight size={15} aria-hidden="true" />
-                  </button>
-                ) : (
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                    {!showAnswer && (
-                      <button type="button" className="btn-secondary" onClick={() => setShowAnswer(true)}>
-                        <Eye size={15} aria-hidden="true" /> Reveal answer
-                      </button>
-                    )}
-                    <button type="button" className="btn-secondary" onClick={handleRetry}>
-                      <RotateCcw size={15} aria-hidden="true" /> Try again
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 20 }}>
+              <a
+                href={`https://github.com/OpenLang-org/OpenLang/issues/new?template=lesson-feedback.yml&lesson=${encodeURIComponent(lesson.id)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mono"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  fontSize: '0.75rem',
+                  color: 'var(--ink-3)',
+                  textDecoration: 'none'
+                }}
+              >
+                <Flag size={13} aria-hidden="true" /> Report issue
+              </a>
+
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                {result ? (
+                  result.correct ? (
+                    <button type="button" className="btn-primary" onClick={handleNextExercise}>
+                      {exerciseIndex + 1 < exercises.length ? 'Next exercise' : 'Finish lesson'}
+                      <ArrowRight size={15} aria-hidden="true" />
                     </button>
-                  </div>
-                )
-              ) : (
-                <button type="button" className="btn-primary" onClick={handleCheck} disabled={!ready || checking}>
-                  {checking ? 'Checking…' : 'Check answer'}
-                </button>
-              )}
+                  ) : (
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      {!showAnswer && (
+                        <button type="button" className="btn-secondary" onClick={() => setShowAnswer(true)}>
+                          <Eye size={15} aria-hidden="true" /> Reveal answer
+                        </button>
+                      )}
+                      <button type="button" className="btn-secondary" onClick={handleRetry}>
+                        <RotateCcw size={15} aria-hidden="true" /> Try again
+                      </button>
+                    </div>
+                  )
+                ) : (
+                  <button type="button" className="btn-primary" onClick={handleCheck} disabled={!ready || checking}>
+                    {checking ? 'Checking…' : 'Check answer'}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </section>
