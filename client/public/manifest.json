@@ -1,11 +1,11 @@
 {
   "name": "OpenLang — Open-Source Language Learning",
   "short_name": "OpenLang",
-  "description": "An open-source language learning platform featuring structured CEFR courses, spaced repetition review, and offline practice.",
+  "description": "An open-source language learning platform featuring structured CEFR courses, spaced repetition review, and AI-supported conversation practice.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#10b981",
+  "background_color": "#eff0ea",
+  "theme_color": "#b23a2e",
   "orientation": "portrait-primary",
   "icons": [
     {

@@ -453,7 +453,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           onClick={() => handleSendMessage()}
           disabled={!inputValue.trim() || isLoading}
           className="btn-primary"
-          style={{ height: 42, padding: '0 18px' }}
+          style={{ height: 42, width: 46, padding: 0, flexShrink: 0 }}
           aria-label="Send message"
         >
           <Send size={16} />

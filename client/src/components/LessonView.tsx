@@ -256,7 +256,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
             <h2 className="section-title">Vocabulary</h2>
             <span className="mono">{lesson.vocabulary?.length} words</span>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(280px, 100%), 1fr))', gap: 14 }}>
             {(lesson.vocabulary ?? []).map(entry => (
               <VocabCard
                 key={entry.id}
@@ -484,7 +484,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 20 }}>
               <a
-                href={`https://github.com/OpenLang-org/OpenLang/issues/new?template=lesson-feedback.yml&lesson=${encodeURIComponent(lesson.id)}`}
+                href={`https://github.com/7mohamedezz/OpenLang/issues/new?template=lesson-feedback.yml&lesson=${encodeURIComponent(lesson.id)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mono"

@@ -2,6 +2,7 @@
   "name": "openlang",
   "version": "1.0.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:server": "cd server && npm run dev",

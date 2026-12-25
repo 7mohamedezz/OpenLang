@@ -35,6 +35,9 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
     return acc + u.lessons.filter(l => progress?.completedLessons.includes(l.id)).length;
   }, 0) || 0;
   const completionPercentage = Math.round((completedInLevel / totalLessonsInLevel) * 100);
+  const reviewedInLevel = currentLevelData?.units.reduce((acc, u) => {
+    return acc + u.lessons.filter(l => l.contentStatus === 'reviewed').length;
+  }, 0) || 0;
 
   return (
     <div className="page">
@@ -119,6 +122,19 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {/* Draft level notice */}
+      {currentLevelData && reviewedInLevel === 0 && (
+        <div className="glass-panel" style={{ padding: '16px 20px', marginBottom: 40, borderLeft: '3px solid var(--accent)' }}>
+          <div className="mono" style={{ color: 'var(--accent-ink)', marginBottom: 4 }}>Draft level</div>
+          <p style={{ color: 'var(--ink-2)', fontSize: '0.9rem' }}>
+            {currentLevelData.level} is a roadmap outline — its lessons need authoring and review before they can be started.
+          </p>
+          <button type="button" className="btn-secondary" style={{ marginTop: 12 }} onClick={() => setSelectedLevel('A1')}>
+            Open reviewed A1 lessons
+          </button>
         </div>
       )}
 

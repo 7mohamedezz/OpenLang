@@ -65,6 +65,7 @@ export const App: React.FC = () => {
   const [nativeLanguages, setNativeLanguages] = useState<INativeLanguage[]>([]);
   const [dueCount, setDueCount] = useState(0);
   const [supportsModes, setSupportsModes] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   // Modes Data
   const [scenarios, setScenarios] = useState<IRoleplayScenario[]>([]);
@@ -82,6 +83,7 @@ export const App: React.FC = () => {
   }, []);
 
   const loadInitialData = async (languageOverride?: string) => {
+    setLoadError('');
     try {
       const [{ languages: languageList, nativeLanguages: nativeLanguageList }, settingsData] = await Promise.all([
         fetchLanguages(),
@@ -119,6 +121,7 @@ export const App: React.FC = () => {
       setSentenceExercises(modesData.sentenceExercises);
     } catch (err) {
       console.error('Failed to load initial platform data:', err);
+      setLoadError(err instanceof Error ? err.message : 'Could not reach the OpenLang server.');
     }
   };
 
@@ -219,6 +222,27 @@ export const App: React.FC = () => {
 
       {/* Main Content Area */}
       <main style={{ flex: 1 }}>
+        {roadmapLevels.length === 0 && (loadError || languages.length === 0) ? (
+          loadError ? (
+            <div className="page page--narrow" role="alert">
+              <div className="page-head">
+                <div className="kicker">Connection error</div>
+                <h1 className="page-title">Could not load OpenLang</h1>
+                <p className="page-lede">
+                  The app could not reach its API server ({loadError}). Make sure the server is running, then try again.
+                </p>
+              </div>
+              <button type="button" className="btn-primary" onClick={() => void loadInitialData()}>
+                Try again
+              </button>
+            </div>
+          ) : (
+            <div className="page page--narrow" aria-live="polite">
+              <p className="mono">Loading course…</p>
+            </div>
+          )
+        ) : (
+          <>
         {activeTab === 'roadmap' && (
           <RoadmapView
             levels={roadmapLevels}
@@ -326,6 +350,8 @@ export const App: React.FC = () => {
             onRefreshProgress={loadInitialData}
             onSelectLevel={handleLevelChange}
           />
+        )}
+          </>
         )}
       </main>
     </div>

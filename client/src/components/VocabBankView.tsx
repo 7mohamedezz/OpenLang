@@ -172,7 +172,7 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
           </button>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', borderLeft: '1px solid var(--rule)' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))', borderLeft: '1px solid var(--rule)' }}>
           {filteredItems.map(item => (
             <article
               key={item._id}

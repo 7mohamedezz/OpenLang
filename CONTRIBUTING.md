@@ -18,7 +18,7 @@ MongoDB is optional: OpenLang automatically defaults to a built-in persistent st
 ### 2. Clone & Install
 
 ```bash
-git clone https://github.com/OpenLang-org/OpenLang.git
+git clone https://github.com/7mohamedezz/OpenLang.git
 cd OpenLang
 
 # Install all dependencies across root, server, and client
@@ -75,8 +75,8 @@ When adding or revising lessons:
 
 ## 💡 Reporting Issues
 
-- Found a lesson error, typo, or unnatural phrase? [Submit a Lesson Feedback Issue](https://github.com/OpenLang-org/OpenLang/issues/new?template=lesson-feedback.yml) or click **Report issue** during lesson practice.
-- Proposing new units or topics? [Submit a Course Content Proposal](https://github.com/OpenLang-org/OpenLang/issues/new?template=course-content-proposal.md).
+- Found a lesson error, typo, or unnatural phrase? [Submit a Lesson Feedback Issue](https://github.com/7mohamedezz/OpenLang/issues/new?template=lesson-feedback.yml) or click **Report issue** during lesson practice.
+- Proposing new units or topics? [Submit a Course Content Proposal](https://github.com/7mohamedezz/OpenLang/issues/new?template=course-content-proposal.md).
 - Software bug or feature request? Open an issue on GitHub with reproduction steps and environment details.
 
 ---

@@ -121,7 +121,7 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
           <div className="mono" style={{ marginBottom: 6 }}>
             Objectives · {completedGoals.size} of {activeScenario.goals.length} met
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '4px 20px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '4px 20px' }}>
             {activeScenario.goals.map((goal, idx) => {
               const isDone = completedGoals.has(idx);
               return (
@@ -234,7 +234,7 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
         </p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 0, borderTop: '1px solid var(--rule)' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(330px, 100%), 1fr))', gap: 0, borderTop: '1px solid var(--rule)' }}>
         {scenarios.map((sc, i) => (
           <div
             key={sc.id}

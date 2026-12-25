@@ -2,6 +2,7 @@
   "name": "openlang-server",
   "version": "1.0.0",
   "description": "OpenLang — Open-Source AI Language Learning Platform Backend",
+  "license": "AGPL-3.0-only",
   "main": "dist/server.js",
   "scripts": {
     "build": "tsc",

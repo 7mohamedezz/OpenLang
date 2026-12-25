@@ -446,7 +446,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
       {activeSubTab === 'profile' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
           {/* Lifetime Stats Quick Overview */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 16 }}>
             {[
               { label: 'Total Experience', value: `${progress?.xp || 0} XP`, icon: Trophy, color: 'var(--gold)', bg: 'var(--gold-wash)' },
               { label: 'Practice Streak', value: `${progress?.streakDays || 1} Days`, icon: Flame, color: 'var(--accent)', bg: 'var(--accent-wash)' },
@@ -483,7 +483,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
             })}
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 24 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(360px, 100%), 1fr))', gap: 24 }}>
             {/* Identity & Personal Info Card */}
             <div className="glass-panel" style={{ padding: '28px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
@@ -727,7 +727,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               </span>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: 16 }}>
               {achievements.map(ach => {
                 const Icon = ach.icon;
                 return (
@@ -797,7 +797,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               </span>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 14 }}>
               {[
                 { 
                   id: 'groq', 
@@ -911,7 +911,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               </h2>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20, marginBottom: 24 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 20, marginBottom: 24 }}>
               {/* Model Selector Dropdown */}
               <div>
                 <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 8 }}>
@@ -1058,7 +1058,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                     </div>
                   )}
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 6 }}>
-                    <Shield size={13} style={{ verticalAlign: 'text-bottom', marginRight: 4 }} /> Keys are stored securely in your local database. Never transmitted to third-party logs.
+                    <Shield size={13} style={{ verticalAlign: 'text-bottom', marginRight: 4 }} /> Keys are saved in your local MongoDB database and sent only to the selected provider.
                   </div>
                 </div>
               )}
@@ -1116,7 +1116,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               </h2>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 24 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 24 }}>
               {/* Tutor Persona */}
               <div>
                 <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 10 }}>
@@ -1246,7 +1246,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 10 }}>
                 Target {language?.name ?? 'Language'} Variant
               </label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 12 }}>
                 {(language?.variants ?? []).map(acc => {
                   const isSelected = settings.voiceVariant === acc.code;
                   return (
@@ -1293,7 +1293,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
             )}
 
             {/* Sliders: Rate & Pitch */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 24, marginBottom: 24 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: 24, marginBottom: 24 }}>
               {/* Voice Speed */}
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
@@ -1340,7 +1340,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
             </div>
 
             {/* Audio Toggles */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: 16 }}>
               {/* Auto Speak Toggle */}
               <div
                 onClick={() => setSettings(s => ({ ...s, autoPlayVoice: !s.autoPlayVoice }))}
@@ -1418,7 +1418,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               </h2>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 20 }}>
               {/* Export Data */}
               <div style={{
                 padding: '24px',
