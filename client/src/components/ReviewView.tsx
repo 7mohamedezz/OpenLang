@@ -25,10 +25,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [grading, setGrading] = useState(false);
-
-  useEffect(() => {
-    void load();
-  }, [language]);
+  const [goodCount, setGoodCount] = useState(0);
 
   const load = async () => {
     setLoading(true);
@@ -37,6 +34,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
       const data = await fetchReview(language);
       setItems(data.items);
       setIndex(0);
+      setGoodCount(0);
       setRevealed(false);
       onDueChange(data.dueCount);
     } catch (e: any) {
@@ -46,6 +44,10 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
     }
   };
 
+  useEffect(() => {
+    void load();
+  }, [language]);
+
   const current = items[index];
 
   const grade = async (correct: boolean) => {
@@ -54,6 +56,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
     try {
       const result = await recordAttempt({ language, kind: 'vocab', itemId: current.itemId, correct });
       onProgress(result.progress);
+      if (correct) setGoodCount(count => count + 1);
       const remaining = index + 1;
       setIndex(remaining);
       setRevealed(false);
@@ -65,6 +68,27 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
       setGrading(false);
     }
   };
+
+  useEffect(() => {
+    if (!current) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+      if (!revealed && (event.code === 'Space' || event.key === 'Enter')) {
+        event.preventDefault();
+        setRevealed(true);
+      } else if (revealed && !grading) {
+        if (event.key === '1') {
+          event.preventDefault();
+          void grade(false);
+        } else if (event.key === '2' || event.key === 'Enter') {
+          event.preventDefault();
+          void grade(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [current, revealed, grading]);
 
   if (loading) {
     return <div className="page page--narrow" style={{ color: 'var(--ink-3)' }}>Loading review queue…</div>;
@@ -88,7 +112,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
             <h1 className="page-title">Nothing due</h1>
             <p className="page-lede">
               {items.length > 0
-                ? 'You cleared the queue. Come back when more words are due.'
+                ? `You cleared ${items.length} ${items.length === 1 ? 'card' : 'cards'} (${goodCount} recalled). Come back when more words are due.`
                 : 'Add words to review from a lesson’s vocabulary step, then practise them here.'}
             </p>
           </div>
@@ -104,29 +128,19 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
 
   return (
     <div className="page page--narrow">
-      <div className="page-head">
+      <div className="page-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
         <div style={{ flex: 1 }}>
           <div className="kicker">Review · {index + 1} of {items.length}</div>
           <h1 className="page-title">{current.term}</h1>
         </div>
         <button
           type="button"
+          className="btn-secondary"
           onClick={() => speechService.speak(current.term)}
           aria-label={`Listen to ${current.term}`}
-          style={{
-            background: 'var(--paper-2)',
-            border: '1px solid var(--rule)',
-            borderRadius: 4,
-            padding: '8px 12px',
-            cursor: 'pointer',
-            color: 'var(--blue)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            fontSize: '0.85rem'
-          }}
+          style={{ padding: '8px 13px', fontSize: '0.84rem' }}
         >
-          <Volume2 size={18} /> Pronounce
+          <Volume2 size={16} aria-hidden="true" /> Pronounce
         </button>
       </div>
 
@@ -156,12 +170,12 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: 10, marginTop: 22, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 10, marginTop: 22, flexWrap: 'wrap', alignItems: 'center' }}>
             <button type="button" className="btn-secondary" onClick={() => grade(false)} disabled={grading}>
-              <RotateCcw size={15} aria-hidden="true" /> Again
+              <RotateCcw size={15} aria-hidden="true" /> Again <span className="kbd-hint">1</span>
             </button>
             <button type="button" className="btn-primary" onClick={() => grade(true)} disabled={grading}>
-              <CheckCircle2 size={15} aria-hidden="true" /> Good
+              <CheckCircle2 size={15} aria-hidden="true" /> Good <span className="kbd-hint" style={{ background: 'rgba(255,255,255,0.16)', color: 'inherit', borderColor: 'rgba(255,255,255,0.3)' }}>2</span>
             </button>
           </div>
         </div>
@@ -169,7 +183,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
         <div className="glass-panel" style={{ padding: '34px 24px', textAlign: 'center' }}>
           <p style={{ color: 'var(--ink-2)', marginBottom: 18 }}>Say the meaning out loud, then check.</p>
           <button type="button" className="btn-primary" onClick={() => setRevealed(true)}>
-            Show answer
+            Show answer <span className="kbd-hint" style={{ background: 'rgba(255,255,255,0.16)', color: 'inherit', borderColor: 'rgba(255,255,255,0.3)' }}>Space</span>
           </button>
         </div>
       )}

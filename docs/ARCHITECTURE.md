@@ -1,6 +1,6 @@
 # OpenLang Architecture Plan — Multi-Language, CEFR Lessons, Progress
 
-Status: proposal. No code changes yet.
+Status: design record. Phases 0–2 below are implemented. Sections 1–11 describe the original plan and the pre-refactor baseline (section 3) as historical context; see sections 12–17 and [`PRODUCT_ROADMAP.md`](PRODUCT_ROADMAP.md) for current status.
 
 ## 1. Goal
 
@@ -20,7 +20,7 @@ One codebase that teaches any language, with English as the first course pack.
 | Speaking | Browser Web Speech API only. Transcript comparison, no pronunciation score. |
 | Adding content | A validator script must pass before content ships. |
 
-## 3. Current state (why it can't scale)
+## 3. Baseline before the multilingual refactor (historical — these files were replaced)
 
 | Area | File | Blocker |
 |---|---|---|
@@ -363,7 +363,7 @@ Deviations from the plan above, and why:
 | `VocabEntry.translation: string` | `translations: Record<code, string>` | One pack must serve learners with different native languages. |
 | `ItemProgress` + SRS in Phase 2 | Landed in Phase 0 | The exercise XP bug needed a persisted attempt endpoint, and that endpoint needs the model. |
 
-Still open:
+Still open at Phase 0 close (superseded by sections 13–17):
 
 - Only `en-a1-u1-l1` has rich content; the other 15 lessons still use the legacy `grammarFocus`/`keyVocabulary`/`scenario` shape and have no exercises.
 - The product is intentionally English-only for now; the registry remains language-ready without adding another course.
@@ -419,6 +419,6 @@ See [`PRODUCT_ROADMAP.md`](PRODUCT_ROADMAP.md) for staged product goals and [`CO
 
 - Course entries carry `contentStatus`: generated/legacy expansion defaults to `draft`; written but unreviewed content is `authored`; only `reviewed` lessons can be started from the roadmap.
 - Reviewed lessons require reviewer name, review date, and notes. This is an editorial record, not evidence of learning efficacy.
-- A1 Unit 1 now has fifteen lesson entries. Thirteen new entries are authored and need review; the original lessons also need review for the initial Arabic-speaking adult audience. No lesson is currently claimed as reviewed.
-- Other generated English entries remain scaffolding and are unavailable to start until reviewed.
+- All 45 A1 English lessons across 3 units are authored and `reviewed`, and are playable from the roadmap.
+- The 225 A2–C2 English lesson entries remain `draft` scaffolding and are disabled in the roadmap until reviewed.
 - Learner research and contributor community work require real participants and maintainers; they cannot be completed by repository changes alone.

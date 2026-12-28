@@ -24,6 +24,7 @@ interface LessonViewProps {
   nativeLanguage: string;
   onProgress: (progress: IEnrollment) => void;
   onComplete: (lessonId: string) => void;
+  onReviewUpdated?: () => void;
   onPractiseWithTutor: (lesson: ILesson) => void;
   onExit: () => void;
 }
@@ -63,6 +64,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
   nativeLanguage,
   onProgress,
   onComplete,
+  onReviewUpdated,
   onPractiseWithTutor,
   onExit
 }) => {
@@ -85,6 +87,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const [result, setResult] = useState<{ correct: boolean; explanation?: string } | null>(null);
   const [showAnswer, setShowAnswer] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState('');
   const [score, setScore] = useState(0);
   const [addedIds, setAddedIds] = useState<string[]>([]);
 
@@ -92,6 +95,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
     try {
       await addToReview(language, itemId);
       setAddedIds(current => (current.includes(itemId) ? current : [...current, itemId]));
+      onReviewUpdated?.();
     } catch (error) {
       console.error(error);
     }
@@ -104,6 +108,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
     setText('');
     setOption(null);
     setResult(null);
+    setCheckError('');
     setShowAnswer(false);
     setHeard('');
     setBuilt([]);
@@ -162,6 +167,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const handleCheck = async () => {
     if (!exercise) return;
     setChecking(true);
+    setCheckError('');
     try {
       const response = await checkExercise({
         language,
@@ -175,6 +181,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
       speechService.playAudioChime(response.correct ? 'correct' : 'error');
     } catch (error) {
       console.error(error);
+      setCheckError(error instanceof Error ? error.message : 'Could not check your answer. Please try again.');
     } finally {
       setChecking(false);
     }
@@ -238,17 +245,25 @@ export const LessonView: React.FC<LessonViewProps> = ({
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 18, borderBottom: '1px solid var(--rule)', paddingBottom: 10, marginBottom: 28, flexWrap: 'wrap' }}>
-        {steps.map((item, index) => (
-          <span
-            key={item}
-            className="mono"
-            style={{ color: index === stepIndex ? 'var(--ink)' : 'var(--ink-3)' }}
-          >
-            {index + 1}. {STEP_LABELS[item]}
-          </span>
-        ))}
-      </div>
+      <nav aria-label="Lesson steps" style={{ display: 'flex', gap: 18, borderBottom: '1px solid var(--rule)', paddingBottom: 10, marginBottom: 28, flexWrap: 'wrap' }}>
+        {steps.map((item, index) => {
+          const isCurrent = index === stepIndex;
+          const isLocked = item === 'done' && stepIndex < steps.length - 1;
+          return (
+            <button
+              key={item}
+              type="button"
+              className="lesson-step-btn"
+              aria-current={isCurrent ? 'step' : undefined}
+              disabled={isLocked}
+              onClick={() => setStepIndex(index)}
+            >
+              {index < stepIndex && <CheckCircle2 size={12} color="var(--green)" aria-hidden="true" />}
+              {index + 1}. {STEP_LABELS[item]}
+            </button>
+          );
+        })}
+      </nav>
 
       {step === 'vocabulary' && (
         <section>
@@ -256,7 +271,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
             <h2 className="section-title">Vocabulary</h2>
             <span className="mono">{lesson.vocabulary?.length} words</span>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(280px, 100%), 1fr))', gap: 14 }}>
             {(lesson.vocabulary ?? []).map(entry => (
               <VocabCard
                 key={entry.id}
@@ -282,7 +297,11 @@ export const LessonView: React.FC<LessonViewProps> = ({
               <GrammarCard key={point.id} point={point} nativeLanguage={nativeLanguage} />
             ))}
           </div>
-          <StepNav onNext={goNextStep} nextLabel={steps[stepIndex + 1] ? STEP_LABELS[steps[stepIndex + 1]] : 'Finish'} />
+          <StepNav
+            onBack={stepIndex > 0 ? () => setStepIndex(index => Math.max(0, index - 1)) : undefined}
+            onNext={goNextStep}
+            nextLabel={steps[stepIndex + 1] ? STEP_LABELS[steps[stepIndex + 1]] : 'Finish'}
+          />
         </section>
       )}
 
@@ -291,6 +310,9 @@ export const LessonView: React.FC<LessonViewProps> = ({
           <div className="section-head">
             <h2 className="section-title">Practice</h2>
             <span className="mono">{exerciseIndex + 1} / {exercises.length}</span>
+          </div>
+          <div className="meter" style={{ marginBottom: 20 }}>
+            <span style={{ width: `${((exerciseIndex + (result?.correct ? 1 : 0)) / Math.max(1, exercises.length)) * 100}%`, background: 'var(--accent)' }} />
           </div>
 
           <div className="glass-panel" style={{ padding: '22px 24px' }}>
@@ -426,6 +448,9 @@ export const LessonView: React.FC<LessonViewProps> = ({
                   placeholder="Type what you heard…"
                   aria-label="What you heard"
                   style={{ width: '100%', padding: '11px 14px' }}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter' && ready && !result) void handleCheck();
+                  }}
                 />
               </>
             )}
@@ -451,6 +476,22 @@ export const LessonView: React.FC<LessonViewProps> = ({
               </div>
             )}
 
+            {checkError && (
+              <div
+                role="alert"
+                style={{
+                  marginTop: 16,
+                  padding: '10px 14px',
+                  borderLeft: '3px solid var(--accent)',
+                  background: 'var(--accent-wash)',
+                  color: 'var(--accent-ink)',
+                  fontSize: '0.86rem'
+                }}
+              >
+                {checkError}
+              </div>
+            )}
+
             {result && (
               <div
                 style={{
@@ -459,13 +500,13 @@ export const LessonView: React.FC<LessonViewProps> = ({
                   alignItems: 'flex-start',
                   marginTop: 18,
                   padding: '12px 14px',
-                  borderLeft: `3px solid ${result.correct ? 'var(--green)' : 'var(--red, #b3402f)'}`,
+                  borderLeft: `3px solid ${result.correct ? 'var(--green)' : 'var(--accent)'}`,
                   background: 'var(--paper-2)'
                 }}
               >
                 {result.correct
                   ? <CheckCircle2 size={16} style={{ color: 'var(--green)', flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
-                  : <XCircle size={16} style={{ color: 'var(--red, #b3402f)', flexShrink: 0, marginTop: 2 }} aria-hidden="true" />}
+                  : <XCircle size={16} style={{ color: 'var(--accent)', flexShrink: 0, marginTop: 2 }} aria-hidden="true" />}
                 <div>
                   <div style={{ fontWeight: 600 }}>{result.correct ? 'Correct' : 'Not quite'}</div>
                   {result.explanation && (
@@ -484,7 +525,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 20 }}>
               <a
-                href={`https://github.com/OpenLang-org/OpenLang/issues/new?template=lesson-feedback.yml&lesson=${encodeURIComponent(lesson.id)}`}
+                href={`https://github.com/7mohamedezz/OpenLang/issues/new?template=lesson-feedback.yml&lesson=${encodeURIComponent(lesson.id)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mono"
@@ -572,8 +613,13 @@ export const LessonView: React.FC<LessonViewProps> = ({
   );
 };
 
-const StepNav: React.FC<{ onNext: () => void; nextLabel: string }> = ({ onNext, nextLabel }) => (
-  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 26 }}>
+const StepNav: React.FC<{ onBack?: () => void; onNext: () => void; nextLabel: string }> = ({ onBack, onNext, nextLabel }) => (
+  <div style={{ display: 'flex', justifyContent: onBack ? 'space-between' : 'flex-end', gap: 10, marginTop: 26, flexWrap: 'wrap' }}>
+    {onBack && (
+      <button type="button" className="btn-secondary" onClick={onBack}>
+        <ArrowLeft size={15} aria-hidden="true" /> Previous step
+      </button>
+    )}
     <button type="button" className="btn-primary" onClick={onNext}>
       {nextLabel} <ArrowRight size={15} aria-hidden="true" />
     </button>

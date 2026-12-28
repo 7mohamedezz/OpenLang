@@ -3,16 +3,28 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { connectDB, disconnectDB } from './db';
 import { apiRouter } from './routes/api';
+import { voiceProvidersRouter, publicVoiceRouter } from './routes/voice';
 
 dotenv.config();
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
 
-app.use(cors({ origin: 'http://localhost:3000' }));
+app.use(cors({
+  origin: 'http://localhost:3000',
+  exposedHeaders: [
+    'x-voice-cache',
+    'x-voice-latency-ms',
+    'x-voice-provider',
+    'x-voice-model',
+    'x-voice-voice-id'
+  ]
+}));
 app.use(express.json());
 
-// API Routes
+// Voice routes mount before the main API so public voice calls do not need x-user-id.
+app.use('/api/voice/providers', voiceProvidersRouter);
+app.use('/api/voice', publicVoiceRouter);
 app.use('/api', apiRouter);
 
 // Health check

@@ -35,6 +35,12 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
     return acc + u.lessons.filter(l => progress?.completedLessons.includes(l.id)).length;
   }, 0) || 0;
   const completionPercentage = Math.round((completedInLevel / totalLessonsInLevel) * 100);
+  const reviewedInLevel = currentLevelData?.units.reduce((acc, u) => {
+    return acc + u.lessons.filter(l => l.contentStatus === 'reviewed').length;
+  }, 0) || 0;
+  const nextLesson = currentLevelData?.units
+    .flatMap(u => u.lessons)
+    .find(l => l.contentStatus === 'reviewed' && !progress?.completedLessons.includes(l.id));
 
   return (
     <div className="page">
@@ -45,6 +51,18 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
           </div>
           <h1 className="page-title">{currentLevelData?.name} {languageName}</h1>
           <p className="page-lede">{currentLevelData?.summary}</p>
+          {nextLesson && (
+            <div style={{ marginTop: 18, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => onStartLesson(nextLesson, currentLevelData.level)}
+              >
+                <Play size={14} fill="currentColor" aria-hidden="true" />
+                {completedInLevel > 0 ? 'Continue' : 'Start'}: Lesson {nextLesson.order} — {nextLesson.title}
+              </button>
+            </div>
+          )}
         </div>
 
         <div style={{ minWidth: 190, borderLeft: '1px solid var(--rule)', paddingLeft: 22 }}>
@@ -64,12 +82,15 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
       <div
         role="tablist"
         aria-label="CEFR levels"
-        style={{ display: 'flex', gap: 0, overflowX: 'auto', borderBottom: '1px solid var(--rule)', marginBottom: 36 }}
+        style={{ display: 'flex', gap: 0, overflowX: 'auto', overflowY: 'hidden', borderBottom: '1px solid var(--rule)', marginBottom: 36 }}
       >
         {levels.map(lvl => {
           const isSelected = selectedLevel === lvl.level;
           const isCurrentActive = progress?.cefrLevel === lvl.level;
           const color = levelColor(lvl.level);
+          const totalInLvl = lvl.units.reduce((s, u) => s + u.lessons.length, 0);
+          const reviewedInLvl = lvl.units.reduce((s, u) => s + u.lessons.filter(l => l.contentStatus === 'reviewed').length, 0);
+          const doneInLvl = lvl.units.reduce((s, u) => s + u.lessons.filter(l => progress?.completedLessons.includes(l.id)).length, 0);
           return (
             <button
               key={lvl.level}
@@ -84,23 +105,28 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
                 borderBottom: isSelected ? `2px solid ${color}` : '2px solid transparent',
                 color: isSelected ? 'var(--ink)' : 'var(--ink-3)',
                 cursor: 'pointer',
-                textAlign: 'left',
-                marginBottom: -1
+                textAlign: 'left'
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 6 }}>
                 <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.95rem', fontWeight: 500, color: isSelected ? color : 'var(--ink-3)' }}>
                   {lvl.level}
                 </span>
-                {isCurrentActive && (
+                {isCurrentActive ? (
                   <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6rem', color: 'var(--accent-ink)' }}>
                     you are here
                   </span>
-                )}
+                ) : reviewedInLvl === 0 ? (
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6rem', color: 'var(--ink-4)' }}>
+                    draft
+                  </span>
+                ) : null}
               </div>
               <div style={{ fontSize: '0.84rem', fontWeight: isSelected ? 600 : 400, marginTop: 3 }}>{lvl.name}</div>
               <div className="mono" style={{ marginTop: 2, fontSize: '0.68rem' }}>
-                {lvl.units.length} units · {lvl.units.reduce((s, u) => s + u.lessons.length, 0)} lessons
+                {reviewedInLvl > 0
+                  ? `${doneInLvl}/${totalInLvl} done · ${lvl.units.length} units`
+                  : `${lvl.units.length} units · ${totalInLvl} lessons`}
               </div>
             </button>
           );
@@ -119,6 +145,19 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {/* Draft level notice */}
+      {currentLevelData && reviewedInLevel === 0 && (
+        <div className="glass-panel" style={{ padding: '16px 20px', marginBottom: 40, borderLeft: '3px solid var(--accent)' }}>
+          <div className="mono" style={{ color: 'var(--accent-ink)', marginBottom: 4 }}>Draft level</div>
+          <p style={{ color: 'var(--ink-2)', fontSize: '0.9rem' }}>
+            {currentLevelData.level} is a roadmap outline — its lessons need authoring and review before they can be started.
+          </p>
+          <button type="button" className="btn-secondary" style={{ marginTop: 12 }} onClick={() => setSelectedLevel('A1')}>
+            Open reviewed A1 lessons
+          </button>
         </div>
       )}
 
@@ -148,13 +187,15 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
                 return (
                   <article
                     key={lesson.id}
-                    className="glass-panel-interactive"
+                    className={isReviewed ? 'glass-panel-interactive' : 'glass-panel'}
                     style={{
                       padding: '20px 22px',
                       display: 'flex',
                       flexDirection: 'column',
                       justifyContent: 'space-between',
-                      borderLeft: `3px solid ${isCompleted ? 'var(--green)' : accent}`
+                      borderLeft: `3px solid ${isCompleted ? 'var(--green)' : accent}`,
+                      opacity: isReviewed ? 1 : 0.82,
+                      cursor: isReviewed ? 'default' : 'default'
                     }}
                   >
                     <div>

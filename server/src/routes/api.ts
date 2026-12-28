@@ -15,7 +15,7 @@ import {
   Language
 } from '../content/languages';
 import { CEFR_LEVELS, Course, LearningModes, Lesson, VocabEntry } from '../content/types';
-import { generateAITutorResponse, testAIConnection } from '../services/aiService';
+import { filterChatModels, generateAITutorResponse, testAIConnection } from '../services/aiService';
 import { newSrsState, scheduleReview } from '../services/srs';
 import { gradeExercise } from '../services/grading';
 
@@ -131,10 +131,10 @@ async function getOrCreateSettings(userId: string) {
       nativeLanguage: 'es',
       activeLanguage: DEFAULT_LANGUAGE,
       voiceVariant: getLanguage(DEFAULT_LANGUAGE)!.defaultVariant,
-      apiKey: process.env.GROQ_API_KEY || '',
+      apiKey: '',
       providerSettings: {
         groq: {
-          apiKey: process.env.GROQ_API_KEY || '',
+          apiKey: '',
           model: 'llama-3.3-70b-versatile'
         }
       }
@@ -738,6 +738,10 @@ function clamp(value: number, min: number, max: number, fallback: number): numbe
 
 apiRouter.post('/settings/models', handle(async (req, res) => {
   const { provider, apiKey, customEndpoint } = req.body ?? {};
+  if (!apiKey && provider !== 'custom') {
+    res.status(400).json({ error: 'Enter an API key to fetch models for this provider.' });
+    return;
+  }
   let endpoint: string;
   const headers: Record<string, string> = {};
 
@@ -750,10 +754,6 @@ apiRouter.post('/settings/models', handle(async (req, res) => {
     endpoint = `${base}/models`;
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
   } else if (provider === 'gemini') {
-    if (!apiKey) {
-      res.status(400).json({ error: 'API key is required to fetch Gemini models.' });
-      return;
-    }
     endpoint = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
   } else {
     res.status(400).json({ error: 'Model discovery is not available for this provider.' });
@@ -767,12 +767,13 @@ apiRouter.post('/settings/models', handle(async (req, res) => {
     return;
   }
   const payload = await response.json() as any;
-  const models: string[] = provider === 'gemini'
+  const rawModels: string[] = provider === 'gemini'
     ? (payload.models || [])
         .filter((item: any) => item.supportedGenerationMethods?.includes('generateContent'))
         .map((item: any) => String(item.name || '').replace(/^models\//, ''))
     : (payload.data || []).map((item: any) => String(item.id || ''));
-  res.json({ success: true, models: [...new Set(models.filter(Boolean))].sort() });
+  const models = provider === 'gemini' ? [...new Set(rawModels.filter(Boolean))].sort() : filterChatModels(provider, rawModels);
+  res.json({ success: true, models });
 }));
 
 apiRouter.post('/settings/test-connection', handle(async (req, res) => {

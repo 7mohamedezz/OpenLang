@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { 
   ArrowLeft, 
   MessageSquare, 
@@ -9,7 +9,7 @@ import {
   Lightbulb
 } from 'lucide-react';
 import { ICharacter, IChatMessage, CEFR } from '../types';
-import { sendChatMessage } from '../services/api';
+import { getErrorMessage, sendChatMessage } from '../services/api';
 import { speechService } from '../services/speech';
 import { IconFromName } from './IconFromName';
 
@@ -17,21 +17,30 @@ interface CharactersViewProps {
   characters: ICharacter[];
   currentLevel: CEFR;
   onRefreshProgress?: () => void;
+  onOpenSettings?: () => void;
 }
 
 export const CharactersView: React.FC<CharactersViewProps> = ({
   characters,
   currentLevel,
-  onRefreshProgress
+  onRefreshProgress,
+  onOpenSettings
 }) => {
   const [activeChar, setActiveChar] = useState<ICharacter | null>(null);
   const [messages, setMessages] = useState<IChatMessage[]>([]);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [requestError, setRequestError] = useState('');
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isLoading]);
 
   const startDialogue = (char: ICharacter) => {
     setActiveChar(char);
+    setRequestError('');
     const initMsg: IChatMessage = {
       id: 'ai-init',
       role: 'assistant',
@@ -48,6 +57,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
     if (!text || isLoading || !activeChar) return;
 
     setInputValue('');
+    setRequestError('');
     const userMsg: IChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
@@ -71,18 +81,23 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
         id: `ai-${Date.now()}`,
         role: 'assistant',
         content: response.reply,
-        feedback: response.feedback,
         betterAlternatives: response.betterAlternatives,
         suggestedStarters: response.suggestedStarters,
         timestamp: new Date()
       };
 
-      setMessages(prev => [...prev, assistantMsg]);
+      setMessages(prev => [
+        ...prev.map(m => m.id === userMsg.id
+          ? { ...m, isCorrect: !response.feedback?.length, feedback: response.feedback || [] }
+          : m),
+        assistantMsg
+      ]);
       speechService.speakAuto(response.reply);
 
       if (onRefreshProgress) onRefreshProgress();
     } catch (e) {
       console.error(e);
+      setRequestError(getErrorMessage(e, 'No reply from the AI provider. Check your AI settings and try again.'));
     } finally {
       setIsLoading(false);
     }
@@ -90,7 +105,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
 
   if (activeChar) {
     return (
-      <div className="page page--narrow" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 118px)', paddingBottom: 24 }}>
+      <div className="page page--narrow chat-shell">
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, paddingBottom: 14, borderBottom: '1px solid var(--ink)' }}>
           <button onClick={() => setActiveChar(null)} className="btn-secondary" style={{ padding: '6px' }} aria-label="Back to characters">
             <ArrowLeft size={16} />
@@ -135,6 +150,22 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
                   </div>
                 </div>
 
+                {isUser && m.feedback && m.feedback.length > 0 && (
+                  <div style={{ borderLeft: '2px solid var(--accent)', padding: '4px 0 4px 12px', marginTop: 8 }}>
+                    <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--accent-ink)', marginBottom: 4 }}>Correction</div>
+                    {m.feedback.map((fb, fbIdx) => (
+                      <div key={fbIdx} style={{ fontSize: '0.84rem', marginBottom: 6 }}>
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <span style={{ textDecoration: 'line-through', color: 'var(--ink-3)' }}>{fb.original}</span>
+                          <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{fb.corrected}</span>
+                          <span className="mono" style={{ fontSize: '0.62rem' }}>{fb.category}</span>
+                        </div>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--ink-2)', fontStyle: 'italic', marginTop: 2 }}>{fb.explanation}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {idx === messages.length - 1 && m.suggestedStarters && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
                     {m.suggestedStarters.map((s, sIdx) => (
@@ -148,7 +179,19 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
             );
           })}
           {isLoading && <div className="mono">{activeChar.name} is thinking…</div>}
+          <div ref={messagesEndRef} />
         </div>
+
+        {requestError && (
+          <div role="alert" style={{ marginBottom: 12, padding: '10px 14px', borderLeft: '2px solid var(--accent)', background: 'var(--accent-wash)', color: 'var(--accent-ink)', fontSize: '0.86rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <span>No reply from the AI provider. {requestError}</span>
+            {onOpenSettings && (
+              <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: '0.76rem' }} onClick={onOpenSettings}>
+                Configure AI
+              </button>
+            )}
+          </div>
+        )}
 
         <div style={{ borderTop: '1px solid var(--ink)', paddingTop: 14, display: 'flex', gap: 10, alignItems: 'center' }}>
           <button
@@ -200,7 +243,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
   return (
     <div className="page">
       <div className="page-head">
-        <div className="kicker">Characters</div>
+        <div className="kicker">Characters · {currentLevel}</div>
         <h1 className="page-title">People to talk to</h1>
         <p className="page-lede">
           Philosophers, detectives, novelists and engineers, each with a voice of their own. Good for stretching your vocabulary past everyday small talk.
@@ -211,13 +254,10 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
         {characters.map(char => (
           <article
             key={char.id}
+            className="split-row"
             style={{
-              display: 'grid',
-              gridTemplateColumns: 'minmax(0, 1fr) 220px',
-              gap: 28,
               padding: '24px 0',
-              borderBottom: '1px solid var(--rule)',
-              alignItems: 'start'
+              borderBottom: '1px solid var(--rule)'
             }}
           >
             <div>
@@ -237,8 +277,11 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
               </p>
             </div>
 
-            <button className="btn-secondary" style={{ alignSelf: 'center' }} onClick={() => startDialogue(char)}>
-              <MessageSquare size={15} /> Talk to {char.name.split(' ')[0]}
+            <button type="button" className="btn-secondary" style={{ alignSelf: 'center' }} onClick={() => startDialogue(char)}>
+              <MessageSquare size={15} /> Talk to {(() => {
+                const parts = char.name.split(' ');
+                return parts[0].endsWith('.') && parts[1] ? `${parts[0]} ${parts[1]}` : parts[0];
+              })()}
             </button>
           </article>
         ))}

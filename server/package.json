@@ -2,13 +2,14 @@
   "name": "openlang-server",
   "version": "1.0.0",
   "description": "OpenLang — Open-Source AI Language Learning Platform Backend",
+  "license": "AGPL-3.0-only",
   "main": "dist/server.js",
   "scripts": {
     "build": "tsc",
     "start": "node dist/server.js",
     "dev": "nodemon --watch src --ext ts --exec tsx src/server.ts",
     "validate:content": "tsx src/scripts/validate-content.ts",
-    "test": "tsx --test src/services/srs.test.ts src/services/grading.test.ts src/content/validate.test.ts"
+    "test": "tsx --test src/services/srs.test.ts src/services/grading.test.ts src/content/validate.test.ts src/services/aiService.test.ts src/services/voice/voice.test.ts"
   },
   "dependencies": {
     "cors": "^2.8.5",
