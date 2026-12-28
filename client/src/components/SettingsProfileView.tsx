@@ -48,7 +48,8 @@ import {
   Coffee,
   Circle,
   CircleDot,
-  Lightbulb as LightbulbIcon
+  Lightbulb as LightbulbIcon,
+  ClipboardCheck
 } from 'lucide-react';
 import { ISettings, IEnrollment, CEFR, ILanguage, INativeLanguage } from '../types';
 import { fetchSettings, saveSettings, testAIConnection, fetchProviderModels, exportUserData, resetUserData } from '../services/api';
@@ -60,6 +61,7 @@ interface SettingsProfileViewProps {
   nativeLanguages: INativeLanguage[];
   onRefreshProgress: () => void;
   onSelectLevel: (lvl: CEFR) => void;
+  onRetakePlacementQuiz?: () => void;
 }
 
 const CEFR_LEVELS_INFO: Record<CEFR, { name: string; color: string; desc: string }> = {
@@ -85,7 +87,8 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
   language,
   nativeLanguages,
   onRefreshProgress,
-  onSelectLevel
+  onSelectLevel,
+  onRetakePlacementQuiz
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'profile' | 'ai' | 'voice' | 'data'>('profile');
   
@@ -631,9 +634,21 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
 
               {/* Target CEFR Level Selector with details */}
               <div style={{ marginBottom: 20 }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 8 }}>
-                  Current CEFR Mastery Level
-                </label>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
+                  <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)' }}>
+                    Current CEFR Mastery Level
+                  </label>
+                  {onRetakePlacementQuiz && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={onRetakePlacementQuiz}
+                      style={{ padding: '6px 12px', fontSize: '0.78rem' }}
+                    >
+                      <ClipboardCheck size={14} /> Retake placement quiz
+                    </button>
+                  )}
+                </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 6, marginBottom: 12 }}>
                   {(['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const).map(lvl => {
                     const isSelected = (progress?.cefrLevel || 'A1') === lvl;

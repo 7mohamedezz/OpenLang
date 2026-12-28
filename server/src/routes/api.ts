@@ -150,7 +150,8 @@ function normalizeSettings(settings: any) {
     ...settings,
     nativeLanguage: normalizeNativeLanguage(settings.nativeLanguage),
     activeLanguage,
-    voiceVariant: resolveVariant(settings.voiceVariant, language)
+    voiceVariant: resolveVariant(settings.voiceVariant, language),
+    onboardingCompleted: Boolean(settings.onboardingCompleted)
   };
 }
 
@@ -159,7 +160,8 @@ const SETTINGS_FIELDS = [
   'provider', 'apiKey', 'model', 'providerSettings', 'customEndpoint',
   'correctionStrictness', 'tutorPersona', 'responseLength', 'temperature',
   'voiceSpeed', 'voicePitch', 'voiceVariant', 'preferredVoiceName',
-  'autoPlayVoice', 'soundEffects', 'speechInputMode', 'dailyGoalMinutes'
+  'autoPlayVoice', 'soundEffects', 'speechInputMode', 'dailyGoalMinutes',
+  'onboardingCompleted'
 ] as const;
 
 // ---------------------------------------------------------------------------
@@ -702,6 +704,9 @@ apiRouter.post('/settings', handle(async (req, res) => {
   }
   if (fieldsToUpdate.dailyGoalMinutes !== undefined) {
     fieldsToUpdate.dailyGoalMinutes = clamp(Number(fieldsToUpdate.dailyGoalMinutes), 1, 240, 15);
+  }
+  if (fieldsToUpdate.onboardingCompleted !== undefined) {
+    fieldsToUpdate.onboardingCompleted = Boolean(fieldsToUpdate.onboardingCompleted);
   }
 
   if (fieldsToUpdate.provider && fieldsToUpdate.provider !== 'builtin') {

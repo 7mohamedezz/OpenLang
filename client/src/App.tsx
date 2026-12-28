@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import { 
   fetchLanguages,
@@ -24,7 +24,8 @@ import {
   ICharacter, 
   IDebateTopic, 
   ICallContact, 
-  ISentenceExercise 
+  ISentenceExercise,
+  ISettings
 } from './types';
 import { Navbar, MODE_TABS } from './components/Navbar';
 import { RoadmapView } from './components/RoadmapView';
@@ -39,6 +40,8 @@ import { VocabBankView } from './components/VocabBankView';
 import { MistakesView } from './components/MistakesView';
 import { LessonView } from './components/LessonView';
 import { SettingsProfileView } from './components/SettingsProfileView';
+import { OnboardingModal, OnboardingModalMode } from './components/OnboardingModal';
+import { shouldShowOnboarding } from './data/placementQuiz';
 import { speechService } from './services/speech';
 
 function pickLanguage(override: string | undefined, stored: string | undefined, list: ILanguage[]): string {
@@ -63,6 +66,9 @@ export const App: React.FC = () => {
   const [selectedLesson, setSelectedLesson] = useState<ILesson | null>(null);
   const [nativeLanguage, setNativeLanguage] = useState<string>('es');
   const [nativeLanguages, setNativeLanguages] = useState<INativeLanguage[]>([]);
+  const [userSettings, setUserSettings] = useState<ISettings | null>(null);
+  const [onboardingModalMode, setOnboardingModalMode] = useState<OnboardingModalMode | null>(null);
+  const hasCheckedOnboardingRef = useRef(false);
   const [dueCount, setDueCount] = useState(0);
   const [supportsModes, setSupportsModes] = useState(true);
 
@@ -106,7 +112,14 @@ export const App: React.FC = () => {
       setActiveLanguage(languageCode);
       setRoadmapLevels(courseData.levels);
       setProgress(progressData);
+      setUserSettings(settingsData);
       setNativeLanguage(settingsData.nativeLanguage || 'es');
+      if (!hasCheckedOnboardingRef.current) {
+        hasCheckedOnboardingRef.current = true;
+        if (shouldShowOnboarding(settingsData, progressData)) {
+          setOnboardingModalMode('onboarding');
+        }
+      }
       setDueCount(reviewData.dueCount);
       setSolvedSentenceIds(solvedItems.filter(id => modesData.sentenceExercises.some(exercise => exercise.id === id)));
       setSupportsModes(modesData.supported);
@@ -325,9 +338,37 @@ export const App: React.FC = () => {
             nativeLanguages={nativeLanguages}
             onRefreshProgress={loadInitialData}
             onSelectLevel={handleLevelChange}
+            onRetakePlacementQuiz={() => setOnboardingModalMode('placement-only')}
           />
         )}
       </main>
+
+      {onboardingModalMode && (
+        <OnboardingModal
+          mode={onboardingModalMode}
+          activeLanguage={activeLanguage}
+          languageName={languageName}
+          currentLevel={progress?.cefrLevel || 'A1'}
+          nativeLanguages={nativeLanguages}
+          initialSettings={userSettings}
+          onSettingsUpdated={updated => {
+            setUserSettings(updated);
+            if (updated.nativeLanguage) setNativeLanguage(updated.nativeLanguage);
+            speechService.applySettings(updated);
+          }}
+          onLevelUpdated={level => {
+            setProgress(prev => (prev ? { ...prev, cefrLevel: level } : null));
+          }}
+          onComplete={options => {
+            setOnboardingModalMode(null);
+            if (options?.openRoadmap) {
+              setSelectedLesson(null);
+              setActiveTab('roadmap');
+            }
+          }}
+          onClose={() => setOnboardingModalMode(null)}
+        />
+      )}
     </div>
   );
 };

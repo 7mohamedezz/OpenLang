@@ -243,4 +243,5 @@ export interface ISettings {
   soundEffects?: boolean;
   speechInputMode: 'voice' | 'text';
   dailyGoalMinutes: number;
+  onboardingCompleted?: boolean;
 }

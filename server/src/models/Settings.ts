@@ -24,6 +24,7 @@ export interface ISettings {
   soundEffects: boolean;
   speechInputMode: 'voice' | 'text';
   dailyGoalMinutes: number;
+  onboardingCompleted: boolean;
 }
 
 const SettingsSchema: Schema = new Schema({
@@ -49,7 +50,8 @@ const SettingsSchema: Schema = new Schema({
   autoPlayVoice: { type: Boolean, default: true },
   soundEffects: { type: Boolean, default: true },
   speechInputMode: { type: String, enum: ['voice', 'text'], default: 'voice' },
-  dailyGoalMinutes: { type: Number, default: 15 }
+  dailyGoalMinutes: { type: Number, default: 15 },
+  onboardingCompleted: { type: Boolean, default: false }
 }, {
   timestamps: true
 });
