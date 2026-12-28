@@ -197,6 +197,16 @@ export interface IGenerateAITutorParams {
   tutorPersona?: string;
   responseLength?: 'concise' | 'balanced' | 'detailed';
   temperature?: number;
+  memoryContext?: string;
+  threadSummary?: string;
+  userStance?: 'pro' | 'con';
+  customCharacter?: {
+    name: string;
+    tagline: string;
+    era: string;
+    personality: string;
+    speakingStyle: string;
+  };
 }
 
 export async function generateAITutorResponse(params: IGenerateAITutorParams): Promise<IAIResponse> {
@@ -217,7 +227,11 @@ export async function generateAITutorResponse(params: IGenerateAITutorParams): P
     correctionStrictness = 'balanced',
     tutorPersona = 'friendly',
     responseLength = 'balanced',
-    temperature = 0.7
+    temperature = 0.7,
+    memoryContext,
+    threadSummary,
+    userStance,
+    customCharacter
   } = params;
 
   const systemInstructions = buildTutorPrompt({
@@ -230,7 +244,11 @@ export async function generateAITutorResponse(params: IGenerateAITutorParams): P
     modes,
     correctionStrictness,
     tutorPersona,
-    responseLength
+    responseLength,
+    memoryContext,
+    threadSummary,
+    userStance,
+    customCharacter
   });
 
   if (provider === 'builtin') {
@@ -329,7 +347,7 @@ export async function generateAITutorResponse(params: IGenerateAITutorParams): P
       if (activeProvider === 'gemini') {
         const geminiApiKey = activeKey!;
         const geminiModel = model || 'gemini-1.5-flash';
-        // Format conversation history for Gemini
+        // Format conversation history for Gemini (capped at 6 recent turns; older turns live in threadSummary)
         const historyText = history.slice(-6).map(h => `${h.role === 'user' ? 'Student' : 'Tutor'}: ${h.content}`).join('\n');
         const promptText = `${systemInstructions}\n\nRecent Conversation:\n${historyText}\n\nStudent (${userLevel}): ${message}\n\nTutor JSON Response:`;
         const requestGemini = (modelId: string, timeoutMs = 12000) => fetch(
@@ -578,4 +596,96 @@ export async function testAIConnection(params: {
     message: 'Unsupported provider',
     modelUsed: 'none'
   };
+}
+
+// Distills older turns into a short rolling summary so long chats stay focused and avoid hallucination.
+export async function compactConversationSummary(params: {
+  existingSummary?: string;
+  messages: { role: 'user' | 'assistant'; content: string }[];
+  provider?: 'groq' | 'openai' | 'gemini' | 'custom' | 'builtin';
+  apiKey?: string;
+  model?: string;
+  customEndpoint?: string;
+}): Promise<string> {
+  const { existingSummary = '', messages, provider, apiKey, model, customEndpoint } = params;
+
+  const fallbackSummary = (): string => {
+    const snippets = messages
+      .slice(-8)
+      .map(m => `${m.role === 'user' ? 'Learner' : 'Partner'}: ${m.content.replace(/\s+/g, ' ').trim().slice(0, 90)}`);
+    const combined = [existingSummary.trim(), ...snippets].filter(Boolean).join(' | ');
+    return combined.slice(-500);
+  };
+
+  if (!messages.length) return existingSummary.trim().slice(0, 500);
+  if (!provider || provider === 'builtin' || (!apiKey && provider !== 'custom')) {
+    return fallbackSummary();
+  }
+
+  const transcript = messages
+    .map(m => `${m.role === 'user' ? 'Learner' : 'Tutor'}: ${m.content.replace(/\s+/g, ' ').trim().slice(0, 240)}`)
+    .join('\n');
+  const prompt = [
+    'Summarize the key facts, topics, and context from this language-practice conversation in 2 to 4 concise bullet points (max 450 characters total). Do not add commentary or invent facts.',
+    existingSummary.trim() ? `Previous summary:\n${existingSummary.trim()}` : '',
+    `New turns to fold in:\n${transcript}`
+  ].filter(Boolean).join('\n\n');
+
+  try {
+    if (provider === 'groq' || provider === 'openai' || provider === 'custom') {
+      let endpoint = 'https://api.groq.com/openai/v1/chat/completions';
+      let targetModel = model || 'llama-3.3-70b-versatile';
+      if (provider === 'openai') {
+        endpoint = 'https://api.openai.com/v1/chat/completions';
+        targetModel = model || 'gpt-4o-mini';
+      } else if (provider === 'custom') {
+        endpoint = customEndpoint || 'http://localhost:11434/v1/chat/completions';
+        if (!endpoint.endsWith('/chat/completions')) {
+          endpoint = `${endpoint.replace(/\/+$/, '')}/chat/completions`;
+        }
+        targetModel = model || 'llama3';
+      }
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers,
+        signal: AbortSignal.timeout(12000),
+        body: JSON.stringify({
+          model: targetModel,
+          messages: [{ role: 'user', content: prompt }],
+          temperature: 0.2,
+          max_tokens: 180
+        })
+      });
+      if (res.ok) {
+        const data = (await res.json()) as any;
+        const text = String(data.choices?.[0]?.message?.content || '').trim();
+        if (text) return text.slice(0, 550);
+      }
+    } else if (provider === 'gemini' && apiKey) {
+      const targetModel = model || 'gemini-1.5-flash';
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(12000),
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 180 }
+          })
+        }
+      );
+      if (res.ok) {
+        const data = (await res.json()) as any;
+        const text = String(data.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+        if (text) return text.slice(0, 550);
+      }
+    }
+  } catch (err) {
+    console.warn('[AI Service] Compaction fallback used:', err);
+  }
+
+  return fallbackSummary();
 }

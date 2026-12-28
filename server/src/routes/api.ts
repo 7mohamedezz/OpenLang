@@ -4,6 +4,9 @@ import { ItemProgress } from '../models/ItemProgress';
 import { VocabItem } from '../models/VocabItem';
 import { MistakeItem } from '../models/MistakeItem';
 import { Settings } from '../models/Settings';
+import { ConversationThread, ThreadMode } from '../models/ConversationThread';
+import { LearnerMemory } from '../models/LearnerMemory';
+import { CustomCharacter } from '../models/CustomCharacter';
 import { findLesson, getCourse, lessonIdsForLevel, listCourses, nextLevel } from '../content';
 import {
   DEFAULT_LANGUAGE,
@@ -15,7 +18,8 @@ import {
   Language
 } from '../content/languages';
 import { CEFR_LEVELS, Course, LearningModes, Lesson, VocabEntry } from '../content/types';
-import { filterChatModels, generateAITutorResponse, testAIConnection } from '../services/aiService';
+import { compactConversationSummary, filterChatModels, generateAITutorResponse, testAIConnection } from '../services/aiService';
+import { formatMemoryForPrompt, getLearnerMemorySummary } from '../services/memoryService';
 import { newSrsState, scheduleReview } from '../services/srs';
 import { gradeExercise } from '../services/grading';
 
@@ -431,9 +435,10 @@ apiRouter.get('/progress/:lang/review', handle(async (req, res) => {
   const limit = clamp(Number(req.query.limit), 1, 50, 20);
   const filter = { userId, language: course.language, kind: 'vocab', dueAt: { $lte: new Date() } };
 
-  const [due, dueCount] = await Promise.all([
+  const [due, dueCount, trackedCount] = await Promise.all([
     ItemProgress.find(filter).sort({ dueAt: 1 }).limit(limit),
-    ItemProgress.countDocuments(filter)
+    ItemProgress.countDocuments(filter),
+    ItemProgress.countDocuments({ userId, language: course.language, kind: 'vocab' })
   ]);
 
   const index = vocabularyIndex(course);
@@ -442,6 +447,9 @@ apiRouter.get('/progress/:lang/review', handle(async (req, res) => {
     return {
       itemId: item.itemId,
       strength: item.strength,
+      attempts: item.attempts,
+      correct: item.correct,
+      lastSeenAt: item.lastSeenAt,
       dueAt: item.dueAt,
       term: entry?.term ?? item.itemId,
       definition: entry?.definition,
@@ -451,7 +459,7 @@ apiRouter.get('/progress/:lang/review', handle(async (req, res) => {
     };
   });
 
-  res.json({ success: true, dueCount, items });
+  res.json({ success: true, dueCount, trackedCount, items });
 }));
 
 // ---------------------------------------------------------------------------
@@ -491,7 +499,8 @@ apiRouter.post('/chat', handle(async (req, res) => {
     mode = 'chat',
     contextId,
     lessonContext,
-    language
+    language,
+    userStance
   } = req.body ?? {};
 
   if (!message || typeof message !== 'string') {
@@ -504,7 +513,18 @@ apiRouter.post('/chat', handle(async (req, res) => {
   const targetCode = getLanguage(language)?.code ?? getLanguage(settings.activeLanguage)?.code ?? DEFAULT_LANGUAGE;
   const target = getLanguage(targetCode)!;
 
-  const enrollment = await getOrCreateEnrollment(userId, targetCode);
+  const threadContextKey = typeof contextId === 'string' && contextId.trim() ? contextId.trim() : 'free';
+  const [enrollment, memorySummary, existingThread, customCharDoc] = await Promise.all([
+    getOrCreateEnrollment(userId, targetCode),
+    getLearnerMemorySummary(userId, targetCode),
+    THREAD_MODES.includes(mode as ThreadMode)
+      ? ConversationThread.findOne({ userId, language: targetCode, mode, contextId: threadContextKey }).select('summary').lean()
+      : Promise.resolve(null),
+    mode === 'characters' && typeof contextId === 'string' && contextId.startsWith('custom-')
+      ? CustomCharacter.findOne({ _id: contextId.replace(/^custom-/, ''), userId }).lean().catch(() => null)
+      : Promise.resolve(null)
+  ]);
+  const memoryContext = formatMemoryForPrompt(memorySummary, settings.userName);
 
   const aiResult = await generateAITutorResponse({
     message,
@@ -523,7 +543,19 @@ apiRouter.post('/chat', handle(async (req, res) => {
     correctionStrictness: settings.correctionStrictness as any,
     tutorPersona: settings.tutorPersona,
     responseLength: settings.responseLength as any,
-    temperature: settings.temperature
+    temperature: settings.temperature,
+    memoryContext,
+    threadSummary: existingThread?.summary || undefined,
+    userStance: userStance === 'pro' || userStance === 'con' ? userStance : undefined,
+    customCharacter: customCharDoc
+      ? {
+          name: customCharDoc.name,
+          tagline: customCharDoc.tagline,
+          era: customCharDoc.era,
+          personality: customCharDoc.personality,
+          speakingStyle: customCharDoc.speakingStyle
+        }
+      : undefined
   });
 
   enrollment.xp += CHAT_XP;
@@ -783,16 +815,254 @@ apiRouter.post('/settings/test-connection', handle(async (req, res) => {
 }));
 
 // ---------------------------------------------------------------------------
+// Learner memory & conversation threads
+// ---------------------------------------------------------------------------
+
+const THREAD_MODES: ThreadMode[] = ['chat', 'lesson', 'roleplay', 'characters', 'debates'];
+
+apiRouter.get('/memory', handle(async (req, res) => {
+  const language = requestedLanguage(req, res);
+  if (!language) return;
+  const userId = res.locals.userId as string;
+  const [memory, threads] = await Promise.all([
+    getLearnerMemorySummary(userId, language),
+    ConversationThread.find({ userId, language })
+      .sort({ updatedAt: -1 })
+      .select('mode contextId messages metadata updatedAt')
+      .lean()
+  ]);
+  res.json({
+    success: true,
+    memory,
+    threads: threads.map(t => ({
+      mode: t.mode,
+      contextId: t.contextId,
+      messageCount: t.messages?.length ?? 0,
+      lastMessage: t.messages?.[t.messages.length - 1]?.content?.slice(0, 120) ?? '',
+      metadata: t.metadata ?? {},
+      updatedAt: t.updatedAt
+    }))
+  });
+}));
+
+apiRouter.post('/memory/notes', handle(async (req, res) => {
+  const language = requestedLanguage(req, res);
+  if (!language) return;
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
+  if (!note) {
+    res.status(400).json({ error: 'A memory note is required.' });
+    return;
+  }
+  const created = await LearnerMemory.create({
+    userId: res.locals.userId as string,
+    language,
+    note: note.slice(0, 240),
+    source: 'user'
+  });
+  res.json({ success: true, item: created });
+}));
+
+apiRouter.delete('/memory/notes/:id', handle(async (req, res) => {
+  const result = await LearnerMemory.deleteOne({
+    _id: req.params.id,
+    userId: res.locals.userId as string
+  });
+  if (result.deletedCount === 0) {
+    res.status(404).json({ error: 'Memory note not found.' });
+    return;
+  }
+  res.json({ success: true });
+}));
+
+apiRouter.get('/threads', handle(async (req, res) => {
+  const language = requestedLanguage(req, res);
+  if (!language) return;
+  const userId = res.locals.userId as string;
+  const mode = typeof req.query.mode === 'string' ? req.query.mode : undefined;
+  const contextId = typeof req.query.contextId === 'string' ? req.query.contextId : undefined;
+
+  if (mode && !THREAD_MODES.includes(mode as ThreadMode)) {
+    res.status(400).json({ error: 'Invalid thread mode.' });
+    return;
+  }
+
+  if (mode && contextId) {
+    const thread = await ConversationThread.findOne({ userId, language, mode, contextId }).lean();
+    res.json({ success: true, thread: thread ?? null });
+    return;
+  }
+
+  const filter: Record<string, unknown> = { userId, language };
+  if (mode) filter.mode = mode;
+  const threads = await ConversationThread.find(filter)
+    .sort({ updatedAt: -1 })
+    .select('mode contextId messages metadata updatedAt')
+    .lean();
+  res.json({
+    success: true,
+    threads: threads.map(t => ({
+      mode: t.mode,
+      contextId: t.contextId,
+      messageCount: t.messages?.length ?? 0,
+      metadata: t.metadata ?? {},
+      updatedAt: t.updatedAt
+    }))
+  });
+}));
+
+apiRouter.put('/threads', handle(async (req, res) => {
+  const language = requestedLanguage(req, res);
+  if (!language) return;
+  const { mode, contextId = 'default', messages, metadata } = req.body ?? {};
+  if (!THREAD_MODES.includes(mode)) {
+    res.status(400).json({ error: 'Invalid thread mode.' });
+    return;
+  }
+  if (!Array.isArray(messages)) {
+    res.status(400).json({ error: 'messages array is required.' });
+    return;
+  }
+  const userId = res.locals.userId as string;
+  const safeContextId = String(contextId || 'default').slice(0, 128);
+  let storedMessages = messages.slice(-60);
+
+  const existing = await ConversationThread.findOne({ userId, language, mode, contextId: safeContextId })
+    .select('summary')
+    .lean();
+  let summary = existing?.summary || '';
+
+  // Automatically compact older turns into a rolling summary once a thread grows past 10 messages.
+  const AUTO_COMPACT_THRESHOLD = 10;
+  const KEEP_RECENT = 6;
+  if (storedMessages.length > AUTO_COMPACT_THRESHOLD) {
+    const olderMessages = storedMessages.slice(0, -KEEP_RECENT);
+    const recentMessages = storedMessages.slice(-KEEP_RECENT);
+    const settings = await getOrCreateSettings(userId);
+    summary = await compactConversationSummary({
+      existingSummary: summary,
+      messages: olderMessages.map((m: any) => ({ role: m.role, content: String(m.content || '') })),
+      provider: settings.provider as any,
+      apiKey: settings.apiKey,
+      model: settings.model,
+      customEndpoint: settings.customEndpoint
+    });
+    storedMessages = recentMessages;
+  }
+
+  const thread = await ConversationThread.findOneAndUpdate(
+    { userId, language, mode, contextId: safeContextId },
+    {
+      $set: {
+        summary,
+        messages: storedMessages,
+        metadata: metadata && typeof metadata === 'object' ? metadata : {}
+      }
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+  res.json({ success: true, thread });
+}));
+
+apiRouter.delete('/threads', handle(async (req, res) => {
+  const language = requestedLanguage(req, res);
+  if (!language) return;
+  const mode = typeof req.query.mode === 'string' ? req.query.mode : req.body?.mode;
+  const contextId = typeof req.query.contextId === 'string' ? req.query.contextId : req.body?.contextId;
+  const filter: Record<string, unknown> = { userId: res.locals.userId as string, language };
+  if (mode && THREAD_MODES.includes(mode as ThreadMode)) filter.mode = mode;
+  if (contextId) filter.contextId = String(contextId);
+  await ConversationThread.deleteMany(filter);
+  res.json({ success: true });
+}));
+
+// ---------------------------------------------------------------------------
+// Custom characters
+// ---------------------------------------------------------------------------
+
+function toClientCharacter(doc: any) {
+  return {
+    id: `custom-${String(doc._id)}`,
+    name: doc.name,
+    tagline: doc.tagline,
+    era: doc.era || 'Custom',
+    avatar: doc.avatar || 'Sparkles',
+    personality: doc.personality,
+    speakingStyle: doc.speakingStyle,
+    initialMessage: doc.initialMessage,
+    suggestedTopics: Array.isArray(doc.suggestedTopics) ? doc.suggestedTopics : [],
+    isCustom: true
+  };
+}
+
+apiRouter.get('/characters', handle(async (req, res) => {
+  const language = requestedLanguage(req, res);
+  if (!language) return;
+  const list = await CustomCharacter.find({ userId: res.locals.userId as string, language }).sort({ createdAt: -1 }).lean();
+  res.json({ success: true, characters: list.map(toClientCharacter) });
+}));
+
+apiRouter.post('/characters', handle(async (req, res) => {
+  const language = requestedLanguage(req, res);
+  if (!language) return;
+  const { name, tagline, era, avatar, personality, speakingStyle, initialMessage, suggestedTopics } = req.body ?? {};
+  const cleanName = typeof name === 'string' ? name.trim() : '';
+  const cleanPersonality = typeof personality === 'string' ? personality.trim() : '';
+  const cleanStyle = typeof speakingStyle === 'string' ? speakingStyle.trim() : '';
+  if (!cleanName || !cleanPersonality || !cleanStyle) {
+    res.status(400).json({ error: 'Name, personality, and how they respond are required.' });
+    return;
+  }
+
+  const cleanTagline = typeof tagline === 'string' && tagline.trim() ? tagline.trim() : 'Custom companion';
+  const cleanInitial = typeof initialMessage === 'string' && initialMessage.trim()
+    ? initialMessage.trim()
+    : `Hello! I'm ${cleanName}. What would you like to talk about?`;
+  const topics = Array.isArray(suggestedTopics)
+    ? suggestedTopics.filter((t: unknown): t is string => typeof t === 'string' && Boolean(t.trim())).map(t => t.trim()).slice(0, 4)
+    : [];
+
+  const created = await CustomCharacter.create({
+    userId: res.locals.userId as string,
+    language,
+    name: cleanName.slice(0, 80),
+    tagline: cleanTagline.slice(0, 140),
+    era: typeof era === 'string' && era.trim() ? era.trim().slice(0, 60) : 'Custom',
+    avatar: typeof avatar === 'string' && avatar.trim() ? avatar.trim().slice(0, 40) : 'Sparkles',
+    personality: cleanPersonality.slice(0, 600),
+    speakingStyle: cleanStyle.slice(0, 400),
+    initialMessage: cleanInitial.slice(0, 400),
+    suggestedTopics: topics
+  });
+
+  res.json({ success: true, character: toClientCharacter(created) });
+}));
+
+apiRouter.delete('/characters/:id', handle(async (req, res) => {
+  const rawId = String(req.params.id || '').replace(/^custom-/, '');
+  const userId = res.locals.userId as string;
+  const deleted = await CustomCharacter.findOneAndDelete({ _id: rawId, userId });
+  if (!deleted) {
+    res.status(404).json({ error: 'Character not found.' });
+    return;
+  }
+  await ConversationThread.deleteMany({ userId, mode: 'characters', contextId: `custom-${rawId}` });
+  res.json({ success: true });
+}));
+
+// ---------------------------------------------------------------------------
 // Data export and reset
 // ---------------------------------------------------------------------------
 
 apiRouter.get('/data/export', handle(async (req, res) => {
   const userId = res.locals.userId as string;
-  const [enrollments, vocab, mistakes, settings] = await Promise.all([
+  const [enrollments, vocab, mistakes, settings, memoryNotes, conversationThreads, customCharacters] = await Promise.all([
     Enrollment.find({ userId }),
     VocabItem.find({ userId }),
     MistakeItem.find({ userId }),
-    Settings.findOne({ userId })
+    Settings.findOne({ userId }),
+    LearnerMemory.find({ userId }),
+    ConversationThread.find({ userId }),
+    CustomCharacter.find({ userId })
   ]);
 
   res.json({
@@ -803,7 +1073,10 @@ apiRouter.get('/data/export', handle(async (req, res) => {
     enrollments,
     vocabularyBank: vocab,
     mistakesLog: mistakes,
-    settings
+    settings,
+    memoryNotes,
+    conversationThreads,
+    customCharacters
   });
 }));
 
@@ -815,5 +1088,6 @@ apiRouter.post('/data/reset', handle(async (req, res) => {
   );
   await MistakeItem.deleteMany({ userId });
   await ItemProgress.deleteMany({ userId });
+  await ConversationThread.deleteMany({ userId });
   res.json({ success: true, message: 'Progress reset successfully' });
 }));

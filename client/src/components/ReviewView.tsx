@@ -20,6 +20,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
   onGoToRoadmap
 }) => {
   const [items, setItems] = useState<IReviewItem[]>([]);
+  const [trackedCount, setTrackedCount] = useState(0);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -33,6 +34,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
     try {
       const data = await fetchReview(language);
       setItems(data.items);
+      setTrackedCount(data.trackedCount);
       setIndex(0);
       setGoodCount(0);
       setRevealed(false);
@@ -108,12 +110,14 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
       <div className="page page--narrow">
         <div className="page-head">
           <div>
-            <div className="kicker">Review</div>
+            <div className="kicker">Review{trackedCount > 0 ? ` · ${trackedCount} ${trackedCount === 1 ? 'word' : 'words'} in memory` : ''}</div>
             <h1 className="page-title">Nothing due</h1>
             <p className="page-lede">
               {items.length > 0
                 ? `You cleared ${items.length} ${items.length === 1 ? 'card' : 'cards'} (${goodCount} recalled). Come back when more words are due.`
-                : 'Add words to review from a lesson’s vocabulary step, then practise them here.'}
+                : trackedCount > 0
+                  ? 'All tracked words are scheduled for later. Your tutor still remembers them during conversations.'
+                  : 'Add words to review from a lesson’s vocabulary step, then practise them here.'}
             </p>
           </div>
         </div>
@@ -125,13 +129,33 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
   }
 
   const translation = current.translations?.[nativeLanguage];
+  const strengthPct = Math.round((current.strength ?? 0) * 100);
+  const memoryLabel = !current.attempts
+    ? 'New'
+    : strengthPct >= 75
+      ? 'Strong memory'
+      : strengthPct >= 40
+        ? 'Familiar'
+        : 'Building memory';
 
   return (
     <div className="page page--narrow">
       <div className="page-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
         <div style={{ flex: 1 }}>
-          <div className="kicker">Review · {index + 1} of {items.length}</div>
+          <div className="kicker">
+            Review · {index + 1} of {items.length}{trackedCount > 0 ? ` · ${trackedCount} in memory` : ''}
+          </div>
           <h1 className="page-title">{current.term}</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+            <span className="badge-level" style={{ color: strengthPct >= 75 ? 'var(--green)' : strengthPct >= 40 ? 'var(--blue)' : 'var(--gold)' }}>
+              {memoryLabel} · {strengthPct}%
+            </span>
+            {typeof current.attempts === 'number' && current.attempts > 0 && (
+              <span className="mono">
+                {current.correct ?? 0}/{current.attempts} recalled
+              </span>
+            )}
+          </div>
         </div>
         <button
           type="button"

@@ -320,6 +320,7 @@ export const App: React.FC = () => {
           <RoleplayView
             scenarios={scenarios}
             currentLevel={progress?.cefrLevel || 'A1'}
+            language={activeLanguage}
             onRefreshProgress={loadInitialData}
             onOpenSettings={() => setActiveTab('settings')}
           />
@@ -329,6 +330,7 @@ export const App: React.FC = () => {
           <CharactersView
             characters={characters}
             currentLevel={progress?.cefrLevel || 'A1'}
+            language={activeLanguage}
             onRefreshProgress={loadInitialData}
             onOpenSettings={() => setActiveTab('settings')}
           />
@@ -338,6 +340,7 @@ export const App: React.FC = () => {
           <DebatesView
             debates={debates}
             currentLevel={progress?.cefrLevel || 'A1'}
+            language={activeLanguage}
             onRefreshProgress={loadInitialData}
             onOpenSettings={() => setActiveTab('settings')}
           />

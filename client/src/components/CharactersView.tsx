@@ -6,16 +6,45 @@ import {
   Mic, 
   MicOff, 
   Volume2, 
-  Lightbulb
+  Lightbulb,
+  RotateCcw,
+  Plus,
+  Trash2
 } from 'lucide-react';
-import { ICharacter, IChatMessage, CEFR } from '../types';
-import { getErrorMessage, sendChatMessage } from '../services/api';
+import { ICharacter, IChatMessage, CEFR, IThreadSummary } from '../types';
+import {
+  getErrorMessage,
+  sendChatMessage,
+  fetchThread,
+  fetchThreadSummaries,
+  saveThread,
+  clearThread,
+  fetchCustomCharacters,
+  createCustomCharacter,
+  deleteCustomCharacter
+} from '../services/api';
 import { speechService } from '../services/speech';
 import { IconFromName } from './IconFromName';
+
+const CUSTOM_AVATARS = [
+  'Sparkles',
+  'Bot',
+  'BookOpen',
+  'Compass',
+  'Feather',
+  'Lightbulb',
+  'Crown',
+  'Coffee',
+  'GraduationCap',
+  'BriefcaseBusiness'
+];
+
+const CUSTOM_EMOJIS = ['🎭', '🧠', '🦊', '🚀', '📚', '☕', '💼', '🌍'];
 
 interface CharactersViewProps {
   characters: ICharacter[];
   currentLevel: CEFR;
+  language: string;
   onRefreshProgress?: () => void;
   onOpenSettings?: () => void;
 }
@@ -23,6 +52,7 @@ interface CharactersViewProps {
 export const CharactersView: React.FC<CharactersViewProps> = ({
   characters,
   currentLevel,
+  language,
   onRefreshProgress,
   onOpenSettings
 }) => {
@@ -32,15 +62,70 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [requestError, setRequestError] = useState('');
+  const [savedThreads, setSavedThreads] = useState<Record<string, IThreadSummary>>({});
+  const [threadSummary, setThreadSummary] = useState('');
+  const [customCharacters, setCustomCharacters] = useState<ICharacter[]>([]);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [formName, setFormName] = useState('');
+  const [formTagline, setFormTagline] = useState('');
+  const [formEra, setFormEra] = useState('Modern Day');
+  const [formAvatar, setFormAvatar] = useState('Sparkles');
+  const [formPersonality, setFormPersonality] = useState('');
+  const [formStyle, setFormStyle] = useState('');
+  const [formOpening, setFormOpening] = useState('');
+  const [formTopics, setFormTopics] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const loadSavedSummaries = () => {
+    fetchThreadSummaries(language, 'characters')
+      .then(list => {
+        const map: Record<string, IThreadSummary> = {};
+        for (const item of list) map[item.contextId] = item;
+        setSavedThreads(map);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadSavedSummaries();
+    fetchCustomCharacters(language)
+      .then(list => setCustomCharacters(list))
+      .catch(() => setCustomCharacters([]));
+  }, [language]);
+
+  useEffect(() => {
+    if (!showCreateModal) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowCreateModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showCreateModal]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
-  const startDialogue = (char: ICharacter) => {
+  const startDialogue = async (char: ICharacter, fresh = false) => {
     setActiveChar(char);
     setRequestError('');
+
+    if (!fresh) {
+      try {
+        const saved = await fetchThread(language, 'characters', char.id);
+        if (saved?.messages?.length) {
+          setMessages(saved.messages);
+          setThreadSummary(saved.summary || '');
+          return;
+        }
+      } catch {
+        // Fall through to fresh dialogue.
+      }
+    }
+
+    setThreadSummary('');
     const initMsg: IChatMessage = {
       id: 'ai-init',
       role: 'assistant',
@@ -50,6 +135,61 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
     };
     setMessages([initMsg]);
     speechService.speakAuto(char.initialMessage);
+  };
+
+  const handleRestartDialogue = async () => {
+    if (!activeChar || isLoading) return;
+    try {
+      await clearThread(language, 'characters', activeChar.id);
+      loadSavedSummaries();
+    } catch (e) {
+      console.error(e);
+    }
+    void startDialogue(activeChar, true);
+  };
+
+  const handleCreateCharacter = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!formName.trim() || !formPersonality.trim() || !formStyle.trim() || creating) return;
+    setCreating(true);
+    setCreateError('');
+    try {
+      const created = await createCustomCharacter({
+        language,
+        name: formName.trim(),
+        tagline: formTagline.trim() || undefined,
+        era: formEra.trim() || 'Custom',
+        avatar: formAvatar,
+        personality: formPersonality.trim(),
+        speakingStyle: formStyle.trim(),
+        initialMessage: formOpening.trim() || undefined,
+        suggestedTopics: formTopics.split(',').map(t => t.trim()).filter(Boolean)
+      });
+      setCustomCharacters(prev => [created, ...prev]);
+      setFormName('');
+      setFormTagline('');
+      setFormEra('Modern Day');
+      setFormAvatar('Sparkles');
+      setFormPersonality('');
+      setFormStyle('');
+      setFormOpening('');
+      setFormTopics('');
+      setShowCreateModal(false);
+    } catch (e: any) {
+      setCreateError(e?.message || 'Could not create character.');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleDeleteCharacter = async (id: string) => {
+    try {
+      await deleteCustomCharacter(id);
+      setCustomCharacters(prev => prev.filter(c => c.id !== id));
+      loadSavedSummaries();
+    } catch (e) {
+      console.error(e);
+    }
   };
 
   const handleSend = async (textToSend?: string) => {
@@ -74,6 +214,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
         message: text,
         history: messages.slice(-6).map(m => ({ role: m.role, content: m.content })),
         mode: 'characters',
+        language,
         contextId: activeChar.id
       });
 
@@ -86,12 +227,22 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
         timestamp: new Date()
       };
 
-      setMessages(prev => [
-        ...prev.map(m => m.id === userMsg.id
-          ? { ...m, isCorrect: !response.feedback?.length, feedback: response.feedback || [] }
-          : m),
+      const updatedMessages: IChatMessage[] = [
+        ...messages,
+        { ...userMsg, isCorrect: !response.feedback?.length, feedback: response.feedback || [] },
         assistantMsg
-      ]);
+      ];
+      setMessages(updatedMessages);
+      void saveThread({
+        language,
+        mode: 'characters',
+        contextId: activeChar.id,
+        messages: updatedMessages
+      }).then(saved => {
+        if (saved?.summary) setThreadSummary(saved.summary);
+        loadSavedSummaries();
+      }).catch(e => console.error(e));
+
       speechService.speakAuto(response.reply);
 
       if (onRefreshProgress) onRefreshProgress();
@@ -106,23 +257,42 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
   if (activeChar) {
     return (
       <div className="page page--narrow chat-shell">
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, paddingBottom: 14, borderBottom: '1px solid var(--ink)' }}>
-          <button onClick={() => setActiveChar(null)} className="btn-secondary" style={{ padding: '6px' }} aria-label="Back to characters">
-            <ArrowLeft size={16} />
-          </button>
-          <div>
-            <div className="kicker" style={{ marginBottom: 3 }}>{activeChar.era}</div>
-            <h1 style={{ fontSize: '1.45rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 10 }}>
-              <IconFromName name={activeChar.avatar} size={20} color="var(--accent)" />
-              {activeChar.name}
-            </h1>
-            <p style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: '0.95rem', color: 'var(--ink-2)', marginTop: 2 }}>
-              {activeChar.tagline}
-            </p>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, paddingBottom: 14, borderBottom: '1px solid var(--ink)' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+            <button onClick={() => setActiveChar(null)} className="btn-secondary" style={{ padding: '6px' }} aria-label="Back to characters">
+              <ArrowLeft size={16} />
+            </button>
+            <div>
+              <div className="kicker" style={{ marginBottom: 3 }}>{activeChar.era}</div>
+              <h1 style={{ fontSize: '1.45rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 10 }}>
+                <IconFromName name={activeChar.avatar} size={20} color="var(--accent)" />
+                {activeChar.name}
+              </h1>
+              <p style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: '0.95rem', color: 'var(--ink-2)', marginTop: 2 }}>
+                {activeChar.tagline}
+              </p>
+            </div>
           </div>
+          {messages.length > 1 && (
+            <button
+              type="button"
+              onClick={() => void handleRestartDialogue()}
+              disabled={isLoading}
+              className="btn-secondary"
+              style={{ padding: '5px 10px', fontSize: '0.78rem', flexShrink: 0 }}
+            >
+              <RotateCcw size={13} aria-hidden="true" /> New chat
+            </button>
+          )}
         </div>
 
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 22, padding: '20px 2px' }}>
+          {threadSummary && (
+            <div style={{ padding: '10px 14px', borderLeft: '2px solid var(--blue)', background: 'var(--blue-wash)', fontSize: '0.82rem', color: 'var(--ink-2)' }}>
+              <div className="mono" style={{ fontSize: '0.66rem', color: 'var(--blue)', marginBottom: 4 }}>Compacted memory</div>
+              <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{threadSummary}</div>
+            </div>
+          )}
           {messages.map((m, idx) => {
             const isUser = m.role === 'user';
             return (
@@ -240,18 +410,26 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
     );
   }
 
+  const allCharacters = [...customCharacters, ...characters];
+
   return (
     <div className="page">
-      <div className="page-head">
-        <div className="kicker">Characters · {currentLevel}</div>
-        <h1 className="page-title">People to talk to</h1>
-        <p className="page-lede">
-          Philosophers, detectives, novelists and engineers, each with a voice of their own. Good for stretching your vocabulary past everyday small talk.
-        </p>
+      <div className="page-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 16 }}>
+        <div>
+          <div className="kicker">Characters · {currentLevel}</div>
+          <h1 className="page-title">People to talk to</h1>
+          <p className="page-lede">
+            Philosophers, detectives, novelists, engineers — or create your own character with a custom personality and speaking style.
+          </p>
+        </div>
+
+        <button type="button" className="btn-primary" onClick={() => setShowCreateModal(true)}>
+          <Plus size={15} aria-hidden="true" /> Create character
+        </button>
       </div>
 
       <div style={{ borderTop: '1px solid var(--rule)' }}>
-        {characters.map(char => (
+        {allCharacters.map(char => (
           <article
             key={char.id}
             className="split-row"
@@ -261,10 +439,13 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
             }}
           >
             <div>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 4 }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
                 <IconFromName name={char.avatar} size={18} color="var(--accent)" />
                 <h2 style={{ fontSize: '1.35rem', fontWeight: 600 }}>{char.name}</h2>
                 <span className="mono" style={{ fontSize: '0.68rem' }}>{char.era}</span>
+                {char.isCustom && (
+                  <span className="badge-level" style={{ color: 'var(--blue)' }}>Custom</span>
+                )}
               </div>
               <div style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', color: 'var(--accent-ink)', marginBottom: 8 }}>
                 {char.tagline}
@@ -277,15 +458,163 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
               </p>
             </div>
 
-            <button type="button" className="btn-secondary" style={{ alignSelf: 'center' }} onClick={() => startDialogue(char)}>
-              <MessageSquare size={15} /> Talk to {(() => {
-                const parts = char.name.split(' ');
-                return parts[0].endsWith('.') && parts[1] ? `${parts[0]} ${parts[1]}` : parts[0];
-              })()}
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end' }}>
+              <button type="button" className={savedThreads[char.id]?.messageCount ? 'btn-primary' : 'btn-secondary'} style={{ flex: 1 }} onClick={() => void startDialogue(char)}>
+                <MessageSquare size={15} /> {savedThreads[char.id]?.messageCount ? `Continue (${savedThreads[char.id].messageCount})` : `Talk to ${(() => {
+                  const parts = char.name.split(' ');
+                  return parts[0].endsWith('.') && parts[1] ? `${parts[0]} ${parts[1]}` : parts[0];
+                })()}`}
+              </button>
+              {char.isCustom && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ padding: '10px' }}
+                  aria-label={`Delete ${char.name}`}
+                  onClick={() => void handleDeleteCharacter(char.id)}
+                >
+                  <Trash2 size={15} />
+                </button>
+              )}
+            </div>
           </article>
         ))}
       </div>
+
+      {showCreateModal && (
+        <div
+          onClick={event => {
+            if (event.target === event.currentTarget) setShowCreateModal(false);
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(25, 28, 25, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: 20,
+            overflowY: 'auto'
+          }}
+        >
+          <div role="dialog" aria-modal="true" aria-labelledby="create-char-title" style={{ width: '100%', maxWidth: 540, padding: 28, background: 'var(--paper)', border: '1px solid var(--ink)', maxHeight: '90vh', overflowY: 'auto' }}>
+            <h2 id="create-char-title" style={{ fontSize: '1.45rem', marginBottom: 4 }}>Create a character</h2>
+            <p className="mono" style={{ marginBottom: 18 }}>Define who they are and how they respond to you.</p>
+
+            {createError && (
+              <div role="alert" style={{ marginBottom: 14, padding: '8px 12px', borderLeft: '2px solid var(--accent)', background: 'var(--accent-wash)', color: 'var(--accent-ink)', fontSize: '0.84rem' }}>
+                {createError}
+              </div>
+            )}
+
+            <form onSubmit={handleCreateCharacter} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+                <div>
+                  <label htmlFor="char-name" className="mono" style={{ display: 'block', marginBottom: 5 }}>Name *</label>
+                  <input id="char-name" type="text" required autoFocus value={formName} onChange={e => setFormName(e.target.value)} placeholder="Dr. Maya Lin" style={{ width: '100%', padding: '9px 12px' }} />
+                </div>
+                <div>
+                  <label htmlFor="char-era" className="mono" style={{ display: 'block', marginBottom: 5 }}>Setting / Era</label>
+                  <input id="char-era" type="text" value={formEra} onChange={e => setFormEra(e.target.value)} placeholder="Modern Day / London 1890" style={{ width: '100%', padding: '9px 12px' }} />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="char-tagline" className="mono" style={{ display: 'block', marginBottom: 5 }}>Short role / tagline</label>
+                <input id="char-tagline" type="text" value={formTagline} onChange={e => setFormTagline(e.target.value)} placeholder="Strict startup interviewer who asks sharp follow-ups" style={{ width: '100%', padding: '9px 12px' }} />
+              </div>
+
+              <div>
+                <label htmlFor="char-personality" className="mono" style={{ display: 'block', marginBottom: 5 }}>Personality &amp; background *</label>
+                <textarea id="char-personality" required rows={2} value={formPersonality} onChange={e => setFormPersonality(e.target.value)} placeholder="Experienced tech lead, curious, patient, challenges vague answers…" style={{ width: '100%', padding: '9px 12px', resize: 'vertical' }} />
+              </div>
+
+              <div>
+                <label htmlFor="char-style" className="mono" style={{ display: 'block', marginBottom: 5 }}>How they respond (speaking style) *</label>
+                <textarea id="char-style" required rows={2} value={formStyle} onChange={e => setFormStyle(e.target.value)} placeholder="Short, direct sentences; uses natural idioms; asks one follow-up question each turn." style={{ width: '100%', padding: '9px 12px', resize: 'vertical' }} />
+              </div>
+
+              <div>
+                <label htmlFor="char-opening" className="mono" style={{ display: 'block', marginBottom: 5 }}>Opening message (optional)</label>
+                <input id="char-opening" type="text" value={formOpening} onChange={e => setFormOpening(e.target.value)} placeholder="Welcome! Tell me about a project you're proud of." style={{ width: '100%', padding: '9px 12px' }} />
+              </div>
+
+              <div>
+                <label htmlFor="char-topics" className="mono" style={{ display: 'block', marginBottom: 5 }}>Starter topics (comma-separated, optional)</label>
+                <input id="char-topics" type="text" value={formTopics} onChange={e => setFormTopics(e.target.value)} placeholder="Tell me about yourself, What's your biggest challenge?" style={{ width: '100%', padding: '9px 12px' }} />
+              </div>
+
+              <div>
+                <span className="mono" style={{ display: 'block', marginBottom: 6 }}>Icon or emoji</span>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                  {CUSTOM_AVATARS.map(iconName => (
+                    <button
+                      key={iconName}
+                      type="button"
+                      onClick={() => setFormAvatar(iconName)}
+                      aria-label={`Choose ${iconName} icon`}
+                      aria-pressed={formAvatar === iconName}
+                      style={{
+                        width: 38,
+                        height: 38,
+                        border: formAvatar === iconName ? '2px solid var(--ink)' : '1px solid var(--rule)',
+                        background: formAvatar === iconName ? 'var(--paper-2)' : 'transparent',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}
+                    >
+                      <IconFromName name={iconName} size={17} color={formAvatar === iconName ? 'var(--accent)' : 'var(--ink-2)'} />
+                    </button>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {CUSTOM_EMOJIS.map(emoji => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => setFormAvatar(emoji)}
+                      aria-label={`Choose ${emoji} emoji`}
+                      aria-pressed={formAvatar === emoji}
+                      style={{
+                        width: 38,
+                        height: 38,
+                        border: formAvatar === emoji ? '2px solid var(--ink)' : '1px solid var(--rule)',
+                        background: formAvatar === emoji ? 'var(--paper-2)' : 'transparent',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '1.05rem'
+                      }}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                  <input
+                    type="text"
+                    value={CUSTOM_AVATARS.includes(formAvatar) ? '' : formAvatar}
+                    onChange={e => setFormAvatar(e.target.value.trim() || 'Sparkles')}
+                    maxLength={8}
+                    placeholder="Or paste emoji…"
+                    aria-label="Custom emoji"
+                    style={{ width: 135, padding: '7px 10px', fontSize: '0.84rem' }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
+                <button type="button" onClick={() => setShowCreateModal(false)} className="btn-secondary">Cancel</button>
+                <button type="submit" disabled={creating} className="btn-primary">
+                  {creating ? 'Creating…' : 'Create character'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

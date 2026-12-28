@@ -8,16 +8,18 @@ import {
   Mic, 
   MicOff, 
   Volume2, 
-  MessageCircle
+  MessageCircle,
+  RotateCcw
 } from 'lucide-react';
-import { IRoleplayScenario, IChatMessage, CEFR } from '../types';
-import { getErrorMessage, sendChatMessage } from '../services/api';
+import { IRoleplayScenario, IChatMessage, CEFR, IThreadSummary } from '../types';
+import { getErrorMessage, sendChatMessage, fetchThread, fetchThreadSummaries, saveThread, clearThread } from '../services/api';
 import { speechService } from '../services/speech';
 import { IconFromName } from './IconFromName';
 
 interface RoleplayViewProps {
   scenarios: IRoleplayScenario[];
   currentLevel: CEFR;
+  language: string;
   onRefreshProgress?: () => void;
   onOpenSettings?: () => void;
 }
@@ -25,6 +27,7 @@ interface RoleplayViewProps {
 export const RoleplayView: React.FC<RoleplayViewProps> = ({
   scenarios,
   currentLevel,
+  language,
   onRefreshProgress,
   onOpenSettings
 }) => {
@@ -35,15 +38,47 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [requestError, setRequestError] = useState('');
+  const [savedThreads, setSavedThreads] = useState<Record<string, IThreadSummary>>({});
+  const [threadSummary, setThreadSummary] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const loadSavedSummaries = () => {
+    fetchThreadSummaries(language, 'roleplay')
+      .then(list => {
+        const map: Record<string, IThreadSummary> = {};
+        for (const item of list) map[item.contextId] = item;
+        setSavedThreads(map);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadSavedSummaries();
+  }, [language]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
-  const startScenario = (scenario: IRoleplayScenario) => {
+  const startScenario = async (scenario: IRoleplayScenario, fresh = false) => {
     setActiveScenario(scenario);
     setRequestError('');
+
+    if (!fresh) {
+      try {
+        const saved = await fetchThread(language, 'roleplay', scenario.id);
+        if (saved?.messages?.length) {
+          setMessages(saved.messages);
+          setThreadSummary(saved.summary || '');
+          setCompletedGoals(new Set(saved.metadata?.completedGoals ?? []));
+          return;
+        }
+      } catch {
+        // Fall through to fresh scenario start.
+      }
+    }
+
+    setThreadSummary('');
     setCompletedGoals(new Set());
     const initMsg: IChatMessage = {
       id: `ai-init`,
@@ -53,6 +88,17 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
     };
     setMessages([initMsg]);
     speechService.speakAuto(scenario.initialMessage);
+  };
+
+  const handleRestartScenario = async () => {
+    if (!activeScenario || isLoading) return;
+    try {
+      await clearThread(language, 'roleplay', activeScenario.id);
+      loadSavedSummaries();
+    } catch (e) {
+      console.error(e);
+    }
+    void startScenario(activeScenario, true);
   };
 
   const handleSend = async (textToSend?: string) => {
@@ -77,6 +123,7 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
         message: text,
         history: messages.slice(-6).map(m => ({ role: m.role, content: m.content })),
         mode: 'roleplay',
+        language,
         contextId: activeScenario.id
       });
 
@@ -89,18 +136,29 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
         timestamp: new Date()
       };
 
-      setMessages(prev => [
-        ...prev.map(m => m.id === userMsg.id
-          ? { ...m, isCorrect: !response.feedback?.length, feedback: response.feedback || [] }
-          : m),
-        assistantMsg
-      ]);
-      speechService.speakAuto(response.reply);
-
+      const nextGoals = new Set(completedGoals);
       const goalToComplete = Math.min(Math.floor(newHistory.length / 2), activeScenario.goals.length - 1);
-      if (goalToComplete >= 0) {
-        setCompletedGoals(prev => new Set(prev).add(goalToComplete));
-      }
+      if (goalToComplete >= 0) nextGoals.add(goalToComplete);
+      setCompletedGoals(nextGoals);
+
+      const updatedMessages: IChatMessage[] = [
+        ...messages,
+        { ...userMsg, isCorrect: !response.feedback?.length, feedback: response.feedback || [] },
+        assistantMsg
+      ];
+      setMessages(updatedMessages);
+      void saveThread({
+        language,
+        mode: 'roleplay',
+        contextId: activeScenario.id,
+        messages: updatedMessages,
+        metadata: { completedGoals: Array.from(nextGoals) }
+      }).then(saved => {
+        if (saved?.summary) setThreadSummary(saved.summary);
+        loadSavedSummaries();
+      }).catch(e => console.error(e));
+
+      speechService.speakAuto(response.reply);
 
       if (onRefreshProgress) onRefreshProgress();
     } catch (e) {
@@ -130,6 +188,17 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
               </p>
             </div>
           </div>
+          {messages.length > 1 && (
+            <button
+              type="button"
+              onClick={() => void handleRestartScenario()}
+              disabled={isLoading}
+              className="btn-secondary"
+              style={{ padding: '5px 10px', fontSize: '0.78rem', flexShrink: 0 }}
+            >
+              <RotateCcw size={13} aria-hidden="true" /> Restart
+            </button>
+          )}
         </div>
 
         <div style={{ padding: '12px 0', borderBottom: '1px solid var(--rule)' }}>
@@ -150,6 +219,12 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
         </div>
 
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 22, padding: '20px 2px' }}>
+          {threadSummary && (
+            <div style={{ padding: '10px 14px', borderLeft: '2px solid var(--blue)', background: 'var(--blue-wash)', fontSize: '0.82rem', color: 'var(--ink-2)' }}>
+              <div className="mono" style={{ fontSize: '0.66rem', color: 'var(--blue)', marginBottom: 4 }}>Compacted memory</div>
+              <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{threadSummary}</div>
+            </div>
+          )}
           {messages.map((m, idx) => {
             const isUser = m.role === 'user';
             return (
@@ -312,8 +387,8 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
               </dl>
             </div>
 
-            <button type="button" className="btn-secondary" style={{ width: '100%' }} onClick={() => startScenario(sc)}>
-              <MessageSquare size={15} /> Enter scene
+            <button type="button" className={savedThreads[sc.id]?.messageCount ? 'btn-primary' : 'btn-secondary'} style={{ width: '100%' }} onClick={() => void startScenario(sc)}>
+              <MessageSquare size={15} /> {savedThreads[sc.id]?.messageCount ? `Continue scene (${savedThreads[sc.id].messageCount} msgs)` : 'Enter scene'}
             </button>
           </article>
         ))}

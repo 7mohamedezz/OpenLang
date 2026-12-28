@@ -129,6 +129,7 @@ export interface ICharacter {
   speakingStyle: string;
   initialMessage: string;
   suggestedTopics: string[];
+  isCustom?: boolean;
 }
 
 export interface IDebateTopic {
@@ -167,12 +168,48 @@ export interface ISentenceExercise {
 export interface IReviewItem {
   itemId: string;
   strength: number;
+  attempts?: number;
+  correct?: number;
+  lastSeenAt?: string;
   dueAt: string;
   term: string;
   definition?: string;
   translations?: Translations;
   example?: string;
   exampleTranslations?: Translations;
+}
+
+export type ThreadMode = 'chat' | 'lesson' | 'roleplay' | 'characters' | 'debates';
+
+export interface IThreadMetadata {
+  completedGoals?: number[];
+  userStance?: 'pro' | 'con';
+  round?: number;
+}
+
+export interface IConversationThread {
+  mode: ThreadMode;
+  contextId: string;
+  summary?: string;
+  messages: IChatMessage[];
+  metadata?: IThreadMetadata;
+  updatedAt?: string;
+}
+
+export interface IThreadSummary {
+  mode: ThreadMode;
+  contextId: string;
+  messageCount: number;
+  lastMessage?: string;
+  metadata?: IThreadMetadata;
+  updatedAt?: string;
+}
+
+export interface ILearnerMemorySummary {
+  notes: { _id: string; note: string; source: 'user' | 'auto'; createdAt: string }[];
+  weakReviewWords: { itemId: string; term: string; strength: number; attempts: number; correct: number }[];
+  learningVocab: { word: string; definition: string; cefrLevel: string }[];
+  recentMistakes: { originalText: string; correctedText: string; category: string }[];
 }
 
 export interface IVocabItem {

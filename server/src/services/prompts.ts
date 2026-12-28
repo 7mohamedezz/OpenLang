@@ -15,6 +15,16 @@ export interface TutorPromptParams {
   correctionStrictness?: 'gentle' | 'balanced' | 'strict';
   tutorPersona?: string;
   responseLength?: 'concise' | 'balanced' | 'detailed';
+  memoryContext?: string;
+  threadSummary?: string;
+  userStance?: 'pro' | 'con';
+  customCharacter?: {
+    name: string;
+    tagline: string;
+    era: string;
+    personality: string;
+    speakingStyle: string;
+  };
 }
 
 export function buildTutorPrompt(params: TutorPromptParams): string {
@@ -28,7 +38,11 @@ export function buildTutorPrompt(params: TutorPromptParams): string {
     modes,
     correctionStrictness = 'balanced',
     tutorPersona = 'friendly',
-    responseLength = 'balanced'
+    responseLength = 'balanced',
+    memoryContext,
+    threadSummary,
+    userStance,
+    customCharacter
   } = params;
 
   let personaDescription = `Warm, encouraging, and patient ${targetLanguage} language tutor.`;
@@ -66,21 +80,28 @@ Length Guideline: ${lengthInstruction}`;
     if (scenario) {
       systemPrompt += `\nRoleplay Scenario: "${scenario.title}". You are playing "${scenario.partnerRole}". The student is playing "${scenario.userRole}". Stay strictly in character while maintaining a supportive tutor tone.`;
     }
-  } else if (mode === 'characters' && contextId) {
-    const character = modes?.characters.find(c => c.id === contextId);
+  } else if (mode === 'characters' && (contextId || customCharacter)) {
+    const character = customCharacter ?? modes?.characters.find(c => c.id === contextId);
     if (character) {
-      systemPrompt += `\nYou are roleplaying as ${character.name} (${character.tagline}, ${character.era}). Personality: ${character.personality}. Speaking style: ${character.speakingStyle}. Stay in character while speaking clear ${targetLanguage} appropriate for level ${userLevel}.`;
+      systemPrompt += `\nYou are roleplaying as ${character.name} (${character.tagline}, ${character.era}). Personality: ${character.personality}. Speaking style: ${character.speakingStyle}. Stay strictly in character while speaking clear ${targetLanguage} appropriate for level ${userLevel}.`;
     }
   } else if (mode === 'debates' && contextId) {
     const debate = modes?.debates.find(d => d.id === contextId);
     if (debate) {
-      systemPrompt += `\nYou are a sharp, articulate debate opponent in an Oxford-style debate on: "${debate.title}". Stance to defend: "${debate.conStance}". Evaluate the user's arguments critically, challenge assumptions logically, and encourage them to elaborate using sophisticated vocabulary.`;
+      const opponentStance = userStance === 'con' ? debate.proStance : debate.conStance;
+      systemPrompt += `\nYou are a sharp, articulate debate opponent in an Oxford-style debate on: "${debate.title}". Stance to defend: "${opponentStance}". Evaluate the user's arguments critically, challenge assumptions logically, and encourage them to elaborate using sophisticated vocabulary.`;
     }
   } else if (mode === 'call') {
     systemPrompt += `\nYou are on a realistic smartphone phone call. Keep responses brief, conversational, and natural like a real phone call (1-2 sentences per turn). Use natural conversational fillers when appropriate.`;
   }
   if (lessonContext) {
     systemPrompt += `\nLesson context: ${lessonContext.slice(0, 4000)}. Keep every reply tied to this scene and the student's latest message.`;
+  }
+  if (memoryContext) {
+    systemPrompt += `\n\n${memoryContext}`;
+  }
+  if (threadSummary && threadSummary.trim()) {
+    systemPrompt += `\n\nEarlier in this conversation (compacted summary — do not repeat verbatim, just keep continuity):\n${threadSummary.trim().slice(0, 600)}`;
   }
 
   return `${systemPrompt}

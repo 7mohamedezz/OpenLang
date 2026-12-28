@@ -14,7 +14,13 @@ import {
   IReviewItem,
   ISettings,
   CEFR,
-  IFeedbackItem
+  IFeedbackItem,
+  IChatMessage,
+  ThreadMode,
+  IThreadMetadata,
+  IConversationThread,
+  IThreadSummary,
+  ILearnerMemorySummary
 } from '../types';
 
 const API_BASE = '/api';
@@ -161,11 +167,12 @@ export async function fetchModes(language: string): Promise<{
 // Vocabulary review queue, driven by the SRS schedule the server keeps per item.
 export async function fetchReview(language: string, limit = 20): Promise<{
   dueCount: number;
+  trackedCount: number;
   items: IReviewItem[];
 }> {
   const res = await apiFetch(`/progress/${encodeURIComponent(language)}/review?limit=${limit}`);
   const data = await readJson<any>(res, 'Failed to load review queue');
-  return { dueCount: data.dueCount || 0, items: data.items || [] };
+  return { dueCount: data.dueCount || 0, trackedCount: data.trackedCount || 0, items: data.items || [] };
 }
 
 export async function addToReview(language: string, itemId: string): Promise<boolean> {
@@ -184,6 +191,7 @@ export async function sendChatMessage(params: {
   language?: string;
   contextId?: string;
   lessonContext?: string;
+  userStance?: 'pro' | 'con';
 }): Promise<{
   reply: string;
   feedback: IFeedbackItem[];
@@ -297,4 +305,93 @@ export async function exportUserData(): Promise<any> {
 export async function resetUserData(): Promise<any> {
   const res = await apiFetch('/data/reset', { method: 'POST' });
   return readJson(res, 'Failed to reset data');
+}
+
+export async function fetchMemory(language: string): Promise<{
+  memory: ILearnerMemorySummary;
+  threads: IThreadSummary[];
+}> {
+  const res = await apiFetch(`/memory?language=${encodeURIComponent(language)}`);
+  const data = await readJson<any>(res, 'Failed to load learner memory');
+  return { memory: data.memory, threads: data.threads || [] };
+}
+
+export async function addMemoryNote(language: string, note: string): Promise<{ _id: string; note: string; source: 'user' | 'auto'; createdAt: string }> {
+  const res = await apiFetch('/memory/notes', {
+    method: 'POST',
+    body: JSON.stringify({ language, note })
+  });
+  const data = await readJson<any>(res, 'Failed to save memory note');
+  return data.item;
+}
+
+export async function deleteMemoryNote(id: string): Promise<void> {
+  const res = await apiFetch(`/memory/notes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  await readJson(res, 'Failed to delete memory note');
+}
+
+export async function fetchThread(language: string, mode: ThreadMode, contextId = 'default'): Promise<IConversationThread | null> {
+  const res = await apiFetch(`/threads?language=${encodeURIComponent(language)}&mode=${encodeURIComponent(mode)}&contextId=${encodeURIComponent(contextId)}`);
+  const data = await readJson<any>(res, 'Failed to load conversation history');
+  return data.thread || null;
+}
+
+export async function fetchThreadSummaries(language: string, mode?: ThreadMode): Promise<IThreadSummary[]> {
+  const modeQuery = mode ? `&mode=${encodeURIComponent(mode)}` : '';
+  const res = await apiFetch(`/threads?language=${encodeURIComponent(language)}${modeQuery}`);
+  const data = await readJson<any>(res, 'Failed to load saved sessions');
+  return data.threads || [];
+}
+
+export async function saveThread(params: {
+  language: string;
+  mode: ThreadMode;
+  contextId?: string;
+  messages: IChatMessage[];
+  metadata?: IThreadMetadata;
+}): Promise<IConversationThread | null> {
+  const res = await apiFetch('/threads', {
+    method: 'PUT',
+    body: JSON.stringify(params)
+  });
+  const data = await readJson<any>(res, 'Failed to save conversation history');
+  return data.thread || null;
+}
+
+export async function clearThread(language: string, mode?: ThreadMode, contextId?: string): Promise<void> {
+  const params = new URLSearchParams({ language });
+  if (mode) params.set('mode', mode);
+  if (contextId) params.set('contextId', contextId);
+  const res = await apiFetch(`/threads?${params.toString()}`, { method: 'DELETE' });
+  await readJson(res, 'Failed to clear conversation history');
+}
+
+export async function fetchCustomCharacters(language: string): Promise<ICharacter[]> {
+  const res = await apiFetch(`/characters?language=${encodeURIComponent(language)}`);
+  const data = await readJson<any>(res, 'Failed to load custom characters');
+  return data.characters || [];
+}
+
+export async function createCustomCharacter(params: {
+  language: string;
+  name: string;
+  tagline?: string;
+  era?: string;
+  avatar?: string;
+  personality: string;
+  speakingStyle: string;
+  initialMessage?: string;
+  suggestedTopics?: string[];
+}): Promise<ICharacter> {
+  const res = await apiFetch('/characters', {
+    method: 'POST',
+    body: JSON.stringify(params)
+  });
+  const data = await readJson<any>(res, 'Failed to create character');
+  return data.character;
+}
+
+export async function deleteCustomCharacter(id: string): Promise<void> {
+  const res = await apiFetch(`/characters/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  await readJson(res, 'Failed to delete character');
 }

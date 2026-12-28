@@ -10,10 +10,11 @@ import {
   BookmarkPlus,
   VolumeX,
   MessageCircle,
-  ArrowRight
+  ArrowRight,
+  RotateCcw
 } from 'lucide-react';
 import { IChatMessage, ILesson, CEFR } from '../types';
-import { sendChatMessage, addVocab } from '../services/api';
+import { sendChatMessage, addVocab, fetchThread, saveThread, clearThread } from '../services/api';
 import { speechService } from '../services/speech';
 
 interface ChatViewProps {
@@ -47,18 +48,49 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [lessonCompleted, setLessonCompleted] = useState(false);
   const [savedWords, setSavedWords] = useState<Set<string>>(new Set());
   const [openFeedbackIds, setOpenFeedbackIds] = useState<Set<string>>(new Set());
+  const [threadSummary, setThreadSummary] = useState('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const threadMode = activeLesson ? 'lesson' : 'chat';
+  const threadContextId = activeLesson?.id || 'free';
 
   useEffect(() => {
-    setMessages([]);
+    let cancelled = false;
     setRequestError('');
     setLessonCompleted(false);
-  }, [activeLesson, currentLevel]);
+    fetchThread(language, threadMode, threadContextId)
+      .then(thread => {
+        if (cancelled) return;
+        setMessages(thread?.messages?.length ? thread.messages : []);
+        setThreadSummary(thread?.summary || '');
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setMessages([]);
+          setThreadSummary('');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [language, threadMode, threadContextId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
+
+  const handleClearThread = async () => {
+    if (isLoading) return;
+    setMessages([]);
+    setThreadSummary('');
+    setRequestError('');
+    setOpenFeedbackIds(new Set());
+    try {
+      await clearThread(language, threadMode, threadContextId);
+    } catch (e) {
+      console.error('Failed to clear chat thread:', e);
+    }
+  };
 
   const handleSendMessage = async (textToSend?: string) => {
     const text = (textToSend || inputValue).trim();
@@ -99,12 +131,20 @@ export const ChatView: React.FC<ChatViewProps> = ({
         timestamp: new Date()
       };
 
-      setMessages(prev => [
-        ...prev.map(msg => msg.id === userMsg.id
-          ? { ...msg, isCorrect: !response.feedback?.length, feedback: response.feedback || [] }
-          : msg),
+      const updatedMessages: IChatMessage[] = [
+        ...messages,
+        { ...userMsg, isCorrect: !response.feedback?.length, feedback: response.feedback || [] },
         assistantMsg
-      ]);
+      ];
+      setMessages(updatedMessages);
+      saveThread({
+        language,
+        mode: threadMode,
+        contextId: threadContextId,
+        messages: updatedMessages
+      }).then(saved => {
+        if (saved?.summary) setThreadSummary(saved.summary);
+      }).catch(e => console.error('Failed to save chat thread:', e));
 
       speechService.speakAuto(
         response.reply,
@@ -179,8 +219,21 @@ export const ChatView: React.FC<ChatViewProps> = ({
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span className="badge-level" style={{ color: 'var(--blue)' }}>{currentLevel}</span>
+
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void handleClearThread()}
+              disabled={isLoading}
+              className="btn-secondary"
+              style={{ padding: '5px 10px', fontSize: '0.78rem' }}
+              title="Delete this chat and start fresh"
+            >
+              <RotateCcw size={13} aria-hidden="true" /> New chat
+            </button>
+          )}
 
           {isSpeaking && (
             <button
@@ -225,6 +278,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
       {/* Transcript */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '22px 2px', display: 'flex', flexDirection: 'column', gap: 26 }}>
+        {threadSummary && (
+          <div style={{ padding: '10px 14px', borderLeft: '2px solid var(--blue)', background: 'var(--blue-wash)', fontSize: '0.82rem', color: 'var(--ink-2)' }}>
+            <div className="mono" style={{ fontSize: '0.66rem', color: 'var(--blue)', marginBottom: 4 }}>Compacted memory</div>
+            <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{threadSummary}</div>
+          </div>
+        )}
+
         {messages.length === 0 && (
           <div style={{ alignSelf: 'flex-start', maxWidth: 540, paddingLeft: 14, borderLeft: '2px solid var(--rule-strong)' }}>
             <div className="mono" style={{ marginBottom: 5 }}>Tutor</div>

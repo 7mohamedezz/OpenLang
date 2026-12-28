@@ -48,6 +48,7 @@ import { ISettings, IEnrollment, CEFR, ILanguage, INativeLanguage } from '../typ
 import { fetchSettings, saveSettings, testAIConnection, fetchProviderModels, exportUserData, resetUserData } from '../services/api';
 import { speechService } from '../services/speech';
 import { VoiceProvidersPanel } from './VoiceProvidersPanel';
+import { MemoryPanel } from './MemoryPanel';
 
 interface SettingsProfileViewProps {
   progress: IEnrollment | null;
@@ -82,7 +83,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
   onRefreshProgress,
   onSelectLevel
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'profile' | 'ai' | 'voice' | 'data'>('profile');
+  const [activeSubTab, setActiveSubTab] = useState<'profile' | 'ai' | 'voice' | 'memory' | 'data'>('profile');
   
   const [settings, setSettings] = useState<ISettings>({
     userName: 'Alex Morgan',
@@ -384,6 +385,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
           { id: 'profile', label: 'Profile', icon: User },
           { id: 'ai', label: 'AI provider', icon: Cpu },
           { id: 'voice', label: 'Voice', icon: Volume2 },
+          { id: 'memory', label: 'Memory', icon: Brain },
           { id: 'data', label: 'Backups', icon: Database },
         ].map(tab => {
           const Icon = tab.icon;
@@ -1354,7 +1356,12 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
         </div>
       )}
 
-      {/* ===================== TAB 4: PREFERENCES & DATA MANAGEMENT ===================== */}
+      {/* ===================== TAB 4: LEARNER MEMORY ===================== */}
+      {activeSubTab === 'memory' && (
+        <MemoryPanel language={language?.code || settings.activeLanguage || 'en'} />
+      )}
+
+      {/* ===================== TAB 5: PREFERENCES & DATA MANAGEMENT ===================== */}
       {activeSubTab === 'data' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
           <div className="glass-panel" style={{ padding: '28px' }}>

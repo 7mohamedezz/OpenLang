@@ -5,15 +5,17 @@ import {
   Mic, 
   MicOff, 
   Volume2, 
-  Scale 
+  Scale,
+  RotateCcw
 } from 'lucide-react';
-import { IDebateTopic, IChatMessage, CEFR } from '../types';
-import { getErrorMessage, sendChatMessage } from '../services/api';
+import { IDebateTopic, IChatMessage, CEFR, IThreadSummary } from '../types';
+import { getErrorMessage, sendChatMessage, fetchThread, fetchThreadSummaries, saveThread, clearThread } from '../services/api';
 import { speechService } from '../services/speech';
 
 interface DebatesViewProps {
   debates: IDebateTopic[];
   currentLevel: CEFR;
+  language: string;
   onRefreshProgress?: () => void;
   onOpenSettings?: () => void;
 }
@@ -21,6 +23,7 @@ interface DebatesViewProps {
 export const DebatesView: React.FC<DebatesViewProps> = ({
   debates,
   currentLevel,
+  language,
   onRefreshProgress,
   onOpenSettings
 }) => {
@@ -32,15 +35,48 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
   const [isListening, setIsListening] = useState(false);
   const [round, setRound] = useState(1);
   const [requestError, setRequestError] = useState('');
+  const [savedThreads, setSavedThreads] = useState<Record<string, IThreadSummary>>({});
+  const [threadSummary, setThreadSummary] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const loadSavedSummaries = () => {
+    fetchThreadSummaries(language, 'debates')
+      .then(list => {
+        const map: Record<string, IThreadSummary> = {};
+        for (const item of list) map[item.contextId] = item;
+        setSavedThreads(map);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadSavedSummaries();
+  }, [language]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
 
-  const startDebate = (topic: IDebateTopic, stance: 'pro' | 'con') => {
+  const startDebate = async (topic: IDebateTopic, stance: 'pro' | 'con', fresh = false) => {
     setActiveDebate(topic);
     setRequestError('');
+
+    if (!fresh) {
+      try {
+        const saved = await fetchThread(language, 'debates', topic.id);
+        if (saved?.messages?.length && (!saved.metadata?.userStance || saved.metadata.userStance === stance)) {
+          setMessages(saved.messages);
+          setThreadSummary(saved.summary || '');
+          setUserStance(saved.metadata?.userStance || stance);
+          setRound(saved.metadata?.round || Math.max(1, Math.ceil(saved.messages.length / 2)));
+          return;
+        }
+      } catch {
+        // Fall through to fresh debate.
+      }
+    }
+
+    setThreadSummary('');
     setUserStance(stance);
     setRound(1);
 
@@ -53,6 +89,17 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
     };
     setMessages([initMsg]);
     speechService.speakAuto(topic.initialAIOpponentMessage);
+  };
+
+  const handleRestartDebate = async () => {
+    if (!activeDebate || isLoading) return;
+    try {
+      await clearThread(language, 'debates', activeDebate.id);
+      loadSavedSummaries();
+    } catch (e) {
+      console.error(e);
+    }
+    void startDebate(activeDebate, userStance, true);
   };
 
   const handleSend = async (textToSend?: string) => {
@@ -77,7 +124,9 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
         message: text,
         history: messages.slice(-6).map(m => ({ role: m.role, content: m.content })),
         mode: 'debates',
-        contextId: activeDebate.id
+        language,
+        contextId: activeDebate.id,
+        userStance
       });
 
       const assistantMsg: IChatMessage = {
@@ -89,14 +138,26 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
         timestamp: new Date()
       };
 
-      setMessages(prev => [
-        ...prev.map(m => m.id === userMsg.id
-          ? { ...m, isCorrect: !response.feedback?.length, feedback: response.feedback || [] }
-          : m),
+      const nextRound = round + 1;
+      const updatedMessages: IChatMessage[] = [
+        ...messages,
+        { ...userMsg, isCorrect: !response.feedback?.length, feedback: response.feedback || [] },
         assistantMsg
-      ]);
+      ];
+      setMessages(updatedMessages);
+      setRound(nextRound);
+      void saveThread({
+        language,
+        mode: 'debates',
+        contextId: activeDebate.id,
+        messages: updatedMessages,
+        metadata: { userStance, round: nextRound }
+      }).then(saved => {
+        if (saved?.summary) setThreadSummary(saved.summary);
+        loadSavedSummaries();
+      }).catch(e => console.error(e));
+
       speechService.speakAuto(response.reply);
-      setRound(prev => prev + 1);
 
       if (onRefreshProgress) onRefreshProgress();
     } catch (e) {
@@ -126,9 +187,26 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
               You argue <strong style={{ color: userStance === 'pro' ? 'var(--green)' : 'var(--accent-ink)' }}>{userStance === 'pro' ? 'for' : 'against'}</strong> the motion. The opponent takes the other side.
             </p>
           </div>
+          {messages.length > 1 && (
+            <button
+              type="button"
+              onClick={() => void handleRestartDebate()}
+              disabled={isLoading}
+              className="btn-secondary"
+              style={{ padding: '5px 10px', fontSize: '0.78rem', flexShrink: 0 }}
+            >
+              <RotateCcw size={13} aria-hidden="true" /> Restart
+            </button>
+          )}
         </div>
 
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 22, padding: '20px 2px' }}>
+          {threadSummary && (
+            <div style={{ padding: '10px 14px', borderLeft: '2px solid var(--blue)', background: 'var(--blue-wash)', fontSize: '0.82rem', color: 'var(--ink-2)' }}>
+              <div className="mono" style={{ fontSize: '0.66rem', color: 'var(--blue)', marginBottom: 4 }}>Compacted memory</div>
+              <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{threadSummary}</div>
+            </div>
+          )}
           {messages.map((m, idx) => {
             const isUser = m.role === 'user';
             return (
@@ -277,10 +355,19 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignSelf: 'center' }}>
-              <button onClick={() => startDebate(d, 'pro')} className="btn-secondary">
+              {savedThreads[d.id]?.messageCount ? (
+                <button
+                  type="button"
+                  onClick={() => void startDebate(d, savedThreads[d.id].metadata?.userStance || 'pro')}
+                  className="btn-primary"
+                >
+                  Continue debate (Round {savedThreads[d.id].metadata?.round || 1})
+                </button>
+              ) : null}
+              <button type="button" onClick={() => void startDebate(d, 'pro', Boolean(savedThreads[d.id]?.messageCount))} className="btn-secondary">
                 Argue for the motion
               </button>
-              <button onClick={() => startDebate(d, 'con')} className="btn-secondary">
+              <button type="button" onClick={() => void startDebate(d, 'con', Boolean(savedThreads[d.id]?.messageCount))} className="btn-secondary">
                 Argue against it
               </button>
             </div>
