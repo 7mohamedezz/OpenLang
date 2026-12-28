@@ -63,10 +63,53 @@ function textList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter(isText) : [];
 }
 
-function parseAIJson(raw: string): any {
-  // Models sometimes wrap JSON in a markdown fence despite the prompt.
-  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
-  return JSON.parse(cleaned);
+function parseAIJson(raw: string, allowPlainTextFallback = false): any {
+  // Models sometimes wrap JSON in a markdown fence or add short prose around it.
+  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1));
+      } catch {
+        // Fall through below.
+      }
+    }
+    if (allowPlainTextFallback && cleaned) {
+      return {
+        reply: cleaned,
+        feedback: [],
+        betterAlternatives: [],
+        suggestedStarters: [],
+        vocabularyHighlights: []
+      };
+    }
+    throw new Error('The AI provider returned a reply that was not valid JSON. Try again.');
+  }
+}
+
+function formatProviderError(provider: string, status: number, errText: string): string {
+  let detail = '';
+  try {
+    const parsed = JSON.parse(errText);
+    const errObj = parsed?.error ?? parsed;
+    if (typeof errObj?.message === 'string' && errObj.message.trim()) {
+      detail = errObj.message.trim();
+    } else if (typeof errObj === 'string' && errObj.trim()) {
+      detail = errObj.trim();
+    }
+  } catch {
+    detail = errText.replace(/"failed_generation"\s*:\s*[\s\S]*$/i, '').trim();
+  }
+  detail = detail
+    .replace(/\s*See\s+['"]?failed_generation['"]?\s+for\s+more\s+details\.?/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 220);
+  return `${provider} request failed (${status})${detail ? `: ${detail}` : '.'}`;
 }
 
 // Normalize model output once so a missing field cannot fail the database write later.
@@ -114,6 +157,26 @@ export interface IAIResponse {
     grammarScore: number;
     feedback: string;
   };
+}
+
+export function filterChatModels(provider: string, models: string[]): string[] {
+  // Provider model lists include transcription, TTS, embedding, guard/classification,
+  // and image models that cannot answer chat completions.
+  const nonChat = /(whisper|playai|\btts\b|tts-|embed|guard|safeguard|moderation|rerank|dall-e|gpt-image|audio|realtime|transcribe)/i;
+  const unique = [...new Set(models.filter(Boolean))];
+  const filtered = provider === 'groq' || provider === 'openai'
+    ? unique.filter(model => !nonChat.test(model))
+    : unique;
+  const preferred = provider === 'groq'
+    ? 'llama-3.3-70b-versatile'
+    : provider === 'openai'
+      ? 'gpt-4o-mini'
+      : '';
+  return filtered.sort((a, b) => {
+    if (a === preferred) return -1;
+    if (b === preferred) return 1;
+    return a.localeCompare(b);
+  });
 }
 
 export interface IGenerateAITutorParams {
@@ -171,26 +234,20 @@ export async function generateAITutorResponse(params: IGenerateAITutorParams): P
   });
 
   if (provider === 'builtin') {
-    throw new Error('Built-in scripted replies are disabled. Select an AI provider and save its API key in settings.');
+    throw new Error('Built-in scripted replies are disabled. Open Profile → AI, select a provider, add its API key, and save.');
   }
 
   // 2. Resolve only the configured provider's key; never send one provider's key to another.
   let activeProvider = provider;
   if (!activeProvider) {
-    if (apiKey?.startsWith('gsk_') || process.env.GROQ_API_KEY) activeProvider = 'groq';
-    else if (apiKey?.startsWith('AIza') || process.env.GEMINI_API_KEY) activeProvider = 'gemini';
-    else if (apiKey?.startsWith('sk-') || process.env.OPENAI_API_KEY) activeProvider = 'openai';
-    else throw new Error('No AI provider is configured. Select a provider, add its API key, and save settings.');
+    if (apiKey?.startsWith('gsk_')) activeProvider = 'groq';
+    else if (apiKey?.startsWith('AIza')) activeProvider = 'gemini';
+    else if (apiKey?.startsWith('sk-')) activeProvider = 'openai';
+    else throw new Error('No AI provider is configured. Open Profile → AI, select a provider, add its API key, and save.');
   }
-  const activeKey = apiKey || (activeProvider === 'groq'
-    ? process.env.GROQ_API_KEY
-    : activeProvider === 'openai'
-      ? process.env.OPENAI_API_KEY
-      : activeProvider === 'gemini'
-        ? process.env.GEMINI_API_KEY
-        : undefined);
+  const activeKey = apiKey;
   if (!activeKey && activeProvider !== 'custom') {
-    throw new Error(`No API key is configured for ${activeProvider}. Add the key in AI settings and save.`);
+    throw new Error(`No API key is configured for ${activeProvider}. Open Profile → AI, add the key, and save.`);
   }
 
   if (activeKey || activeProvider === 'custom') {
@@ -219,33 +276,52 @@ export async function generateAITutorResponse(params: IGenerateAITutorParams): P
           headers['Authorization'] = `Bearer ${activeKey}`;
         }
 
-        const apiResponse = await fetch(endpoint, {
+        const requestChat = (jsonMode: boolean) => fetch(endpoint, {
           method: 'POST',
           headers,
           signal: AbortSignal.timeout(20000),
           body: JSON.stringify({
             model: activeModel,
-            response_format: { type: 'json_object' },
+            ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
             messages: [
               { role: 'system', content: systemInstructions },
               ...history.slice(-6).map(h => ({ role: h.role, content: h.content })),
               { role: 'user', content: message }
             ],
             temperature: temperature || 0.7,
-            max_tokens: 800
+            max_tokens: 512
           })
         });
+
+        let retriedWithoutJsonMode = false;
+        let apiResponse = await requestChat(true);
+        if (!apiResponse.ok && apiResponse.status === 400) {
+          const errText = await apiResponse.text();
+          if (/text classification models|classification model/i.test(errText)) {
+            throw new Error(
+              `The selected ${activeProvider} model "${activeModel}" is not a chat model. Open Profile → AI, choose a chat model such as llama-3.3-70b-versatile, and save.`
+            );
+          }
+          // Some Groq/OpenAI-compatible models reject response_format or fail strict
+          // JSON validation (json_validate_failed); retry without response_format.
+          if (/response_format|json output|json_object|json_validate_failed|failed to generate json/i.test(errText)) {
+            retriedWithoutJsonMode = true;
+            apiResponse = await requestChat(false);
+          } else {
+            throw new Error(formatProviderError(activeProvider, 400, errText));
+          }
+        }
 
         if (apiResponse.ok) {
           const data = (await apiResponse.json()) as any;
           const rawContent = data.choices?.[0]?.message?.content;
           if (rawContent) {
-            return normalizeAIResult(parseAIJson(rawContent), userLevel);
+            return normalizeAIResult(parseAIJson(rawContent, retriedWithoutJsonMode), userLevel);
           }
           throw new Error(`${activeProvider} returned no message content.`);
         } else {
           const errText = await apiResponse.text();
-          throw new Error(`${activeProvider} request failed (${apiResponse.status}): ${errText.slice(0, 300)}`);
+          throw new Error(formatProviderError(activeProvider, apiResponse.status, errText));
         }
       }
 

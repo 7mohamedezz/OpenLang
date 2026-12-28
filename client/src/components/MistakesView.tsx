@@ -5,24 +5,27 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { IMistakeItem } from '../types';
-import { fetchMistakes, resolveMistake } from '../services/api';
+import { fetchMistakes, getErrorMessage, resolveMistake } from '../services/api';
 import { speechService } from '../services/speech';
 
 export const MistakesView: React.FC<{ language: string }> = ({ language }) => {
   const [mistakes, setMistakes] = useState<IMistakeItem[]>([]);
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<'all' | 'unresolved' | 'resolved'>('unresolved');
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
     loadMistakes();
   }, [language]);
 
   const loadMistakes = async () => {
+    setLoadError('');
     try {
       const data = await fetchMistakes(language);
       setMistakes(data);
     } catch (e) {
       console.error(e);
+      setLoadError(getErrorMessage(e, 'Could not load your mistakes.'));
     }
   };
 
@@ -61,6 +64,15 @@ export const MistakesView: React.FC<{ language: string }> = ({ language }) => {
           {unresolvedCount > 0 ? <>{unresolvedCount} to review</> : <>All clear</>}
         </div>
       </div>
+
+      {loadError && (
+        <div role="alert" style={{ marginTop: 16, padding: '10px 14px', borderLeft: '2px solid var(--accent)', background: 'var(--accent-wash)', color: 'var(--accent-ink)', fontSize: '0.86rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <span>Could not load your mistakes. {loadError}</span>
+          <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: '0.76rem' }} onClick={() => void loadMistakes()}>
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Filters */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, paddingBottom: 14, borderBottom: '1px solid var(--ink)' }}>
@@ -112,7 +124,7 @@ export const MistakesView: React.FC<{ language: string }> = ({ language }) => {
         </div>
       </div>
 
-      {filteredMistakes.length === 0 ? (
+      {!loadError && (filteredMistakes.length === 0 ? (
         <div style={{ padding: '64px 0' }}>
           <ShieldCheck size={22} color="var(--green)" aria-hidden="true" />
           <h2 style={{ fontSize: '1.35rem', margin: '12px 0 6px' }}>Nothing to correct here</h2>
@@ -173,7 +185,7 @@ export const MistakesView: React.FC<{ language: string }> = ({ language }) => {
             </article>
           ))}
         </div>
-      )}
+      ))}
     </div>
   );
 };

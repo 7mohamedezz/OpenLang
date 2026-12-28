@@ -24,6 +24,7 @@ interface ChatViewProps {
   onLessonCompleted?: (lessonId: string) => void;
   onLessonClosed?: () => void;
   onRefreshProgress?: () => void;
+  onOpenSettings?: () => void;
 }
 
 export const ChatView: React.FC<ChatViewProps> = ({
@@ -33,7 +34,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
   languageName,
   onLessonCompleted,
   onLessonClosed,
-  onRefreshProgress
+  onRefreshProgress,
+  onOpenSettings
 }) => {
   const [messages, setMessages] = useState<IChatMessage[]>([]);
   const [inputValue, setInputValue] = useState('');
@@ -160,7 +162,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   return (
-    <div className="page page--narrow" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 118px)', paddingBottom: 24 }}>
+    <div className="page page--narrow chat-shell">
       {/* Session header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, paddingBottom: 14, borderBottom: '1px solid var(--ink)', marginBottom: 4 }}>
         <div>
@@ -402,8 +404,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
         )}
 
         {requestError && (
-          <div role="alert" style={{ alignSelf: 'flex-start', maxWidth: 640, padding: '10px 14px', borderLeft: '2px solid var(--accent)', background: 'var(--accent-wash)', color: 'var(--accent-ink)', fontSize: '0.86rem' }}>
-            No reply from the AI provider. {requestError}
+          <div role="alert" style={{ alignSelf: 'flex-start', maxWidth: 640, padding: '10px 14px', borderLeft: '2px solid var(--accent)', background: 'var(--accent-wash)', color: 'var(--accent-ink)', fontSize: '0.86rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <span>No reply from the AI provider. {requestError}</span>
+            {onOpenSettings && (
+              <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: '0.76rem' }} onClick={onOpenSettings}>
+                Configure AI
+              </button>
+            )}
           </div>
         )}
 

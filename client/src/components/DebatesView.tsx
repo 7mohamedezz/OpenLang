@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { 
   ArrowLeft, 
   Send, 
@@ -8,19 +8,21 @@ import {
   Scale 
 } from 'lucide-react';
 import { IDebateTopic, IChatMessage, CEFR } from '../types';
-import { sendChatMessage } from '../services/api';
+import { getErrorMessage, sendChatMessage } from '../services/api';
 import { speechService } from '../services/speech';
 
 interface DebatesViewProps {
   debates: IDebateTopic[];
   currentLevel: CEFR;
   onRefreshProgress?: () => void;
+  onOpenSettings?: () => void;
 }
 
 export const DebatesView: React.FC<DebatesViewProps> = ({
   debates,
   currentLevel,
-  onRefreshProgress
+  onRefreshProgress,
+  onOpenSettings
 }) => {
   const [activeDebate, setActiveDebate] = useState<IDebateTopic | null>(null);
   const [userStance, setUserStance] = useState<'pro' | 'con'>('pro');
@@ -29,9 +31,16 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [round, setRound] = useState(1);
+  const [requestError, setRequestError] = useState('');
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isLoading]);
 
   const startDebate = (topic: IDebateTopic, stance: 'pro' | 'con') => {
     setActiveDebate(topic);
+    setRequestError('');
     setUserStance(stance);
     setRound(1);
 
@@ -51,6 +60,7 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
     if (!text || isLoading || !activeDebate) return;
 
     setInputValue('');
+    setRequestError('');
     const userMsg: IChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
@@ -74,19 +84,24 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
         id: `ai-${Date.now()}`,
         role: 'assistant',
         content: response.reply,
-        feedback: response.feedback,
         betterAlternatives: response.betterAlternatives,
         suggestedStarters: response.suggestedStarters,
         timestamp: new Date()
       };
 
-      setMessages(prev => [...prev, assistantMsg]);
+      setMessages(prev => [
+        ...prev.map(m => m.id === userMsg.id
+          ? { ...m, isCorrect: !response.feedback?.length, feedback: response.feedback || [] }
+          : m),
+        assistantMsg
+      ]);
       speechService.speakAuto(response.reply);
       setRound(prev => prev + 1);
 
       if (onRefreshProgress) onRefreshProgress();
     } catch (e) {
       console.error(e);
+      setRequestError(getErrorMessage(e, 'No reply from the AI provider. Check your AI settings and try again.'));
     } finally {
       setIsLoading(false);
     }
@@ -94,7 +109,7 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
 
   if (activeDebate) {
     return (
-      <div className="page page--narrow" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 118px)', paddingBottom: 24 }}>
+      <div className="page page--narrow chat-shell">
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, paddingBottom: 14, borderBottom: '1px solid var(--ink)' }}>
           <button onClick={() => setActiveDebate(null)} className="btn-secondary" style={{ padding: '6px' }} aria-label="Back to debates">
             <ArrowLeft size={16} />
@@ -141,6 +156,22 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
                   </div>
                 </div>
 
+                {isUser && m.feedback && m.feedback.length > 0 && (
+                  <div style={{ borderLeft: '2px solid var(--accent)', padding: '4px 0 4px 12px', marginTop: 8 }}>
+                    <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--accent-ink)', marginBottom: 4 }}>Correction</div>
+                    {m.feedback.map((fb, fbIdx) => (
+                      <div key={fbIdx} style={{ fontSize: '0.84rem', marginBottom: 6 }}>
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <span style={{ textDecoration: 'line-through', color: 'var(--ink-3)' }}>{fb.original}</span>
+                          <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{fb.corrected}</span>
+                          <span className="mono" style={{ fontSize: '0.62rem' }}>{fb.category}</span>
+                        </div>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--ink-2)', fontStyle: 'italic', marginTop: 2 }}>{fb.explanation}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {idx === messages.length - 1 && m.suggestedStarters && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
                     {m.suggestedStarters.map((s, sIdx) => (
@@ -154,7 +185,19 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
             );
           })}
           {isLoading && <div className="mono">The opponent is preparing a reply…</div>}
+          <div ref={messagesEndRef} />
         </div>
+
+        {requestError && (
+          <div role="alert" style={{ marginBottom: 12, padding: '10px 14px', borderLeft: '2px solid var(--accent)', background: 'var(--accent-wash)', color: 'var(--accent-ink)', fontSize: '0.86rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <span>No reply from the AI provider. {requestError}</span>
+            {onOpenSettings && (
+              <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: '0.76rem' }} onClick={onOpenSettings}>
+                Configure AI
+              </button>
+            )}
+          </div>
+        )}
 
         <div style={{ borderTop: '1px solid var(--ink)', paddingTop: 14, display: 'flex', gap: 10, alignItems: 'center' }}>
           <button
@@ -206,7 +249,7 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
   return (
     <div className="page">
       <div className="page-head">
-        <div className="kicker">Debates</div>
+        <div className="kicker">Debates · {currentLevel}</div>
         <h1 className="page-title">Take a side</h1>
         <p className="page-lede">
           Pick a motion, choose a side, and defend it against an opponent who will push back. Best for B1 and above.
@@ -215,19 +258,19 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
 
       <div style={{ borderTop: '1px solid var(--rule)' }}>
         {debates.map(d => (
-          <article key={d.id} style={{ padding: '24px 0', borderBottom: '1px solid var(--rule)', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 300px', gap: 28 }}>
+          <article key={d.id} className="split-row--wide" style={{ padding: '24px 0', borderBottom: '1px solid var(--rule)' }}>
             <div>
               <div className="mono" style={{ marginBottom: 6 }}>{d.category} · {d.level}</div>
               <h2 style={{ fontSize: '1.32rem', fontWeight: 600, marginBottom: 12, maxWidth: '26ch' }}>
                 {d.title}
               </h2>
               <div style={{ display: 'grid', gap: 4, fontSize: '0.86rem' }}>
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <span className="mono" style={{ color: 'var(--green)', width: 40, flexShrink: 0 }}>For</span>
+                <div style={{ display: 'flex', gap: 12 }}>
+                  <span className="mono" style={{ color: 'var(--green)', width: 64, flexShrink: 0 }}>For</span>
                   <span style={{ color: 'var(--ink-2)' }}>{d.proStance}</span>
                 </div>
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <span className="mono" style={{ color: 'var(--accent-ink)', width: 40, flexShrink: 0 }}>Against</span>
+                <div style={{ display: 'flex', gap: 12 }}>
+                  <span className="mono" style={{ color: 'var(--accent-ink)', width: 64, flexShrink: 0 }}>Against</span>
                   <span style={{ color: 'var(--ink-2)' }}>{d.conStance}</span>
                 </div>
               </div>

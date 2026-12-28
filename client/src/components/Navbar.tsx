@@ -3,7 +3,6 @@ import {
   Sparkles, 
   Flame, 
   Trophy, 
-  Settings as SettingsIcon, 
   BookOpen, 
   MessageSquare, 
   Users, 
@@ -127,28 +126,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             <dl className="masthead-stat" style={{ margin: 0 }}>
               <dt>Streak</dt>
               <dd style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                <Flame size={12} aria-hidden="true" /> {progress?.streakDays ?? 1} days
+                <Flame size={12} aria-hidden="true" /> {progress?.streakDays ?? 1} {progress?.streakDays === 1 ? 'day' : 'days'}
               </dd>
             </dl>
-
-            <div className="masthead-level">
-              <button
-                type="button"
-                onClick={() => setActiveTab('settings')}
-                title="Profile and settings"
-                className="btn-secondary"
-                style={{ padding: '5px 9px', fontSize: '0.78rem', borderColor: 'var(--rule-strong)' }}
-              >
-                <SettingsIcon size={14} /> Settings
-              </button>
-            </div>
           </div>
         </div>
 
         <nav className="contents" aria-label="Sections">
           {tabs.map(item => {
             const Icon = item.icon;
-            const isActive = activeTab === item.id;
+            const isActive = activeTab === item.id || (item.id === 'roadmap' && activeTab === 'lesson');
             return (
               <button
                 key={item.id}
@@ -160,17 +147,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Icon size={14} aria-hidden="true" />
                 {item.label}
                 {item.id === 'review' && dueCount > 0 && (
-                  <span
-                    style={{
-                      marginLeft: 5,
-                      fontFamily: 'var(--font-mono)',
-                      fontSize: '0.62rem',
-                      padding: '1px 5px',
-                      borderRadius: 2,
-                      background: 'var(--accent)',
-                      color: 'var(--accent-ink)'
-                    }}
-                  >
+                  <span className="nav-badge" aria-label={`${dueCount} ${dueCount === 1 ? 'word' : 'words'} due for review`}>
                     {dueCount}
                   </span>
                 )}

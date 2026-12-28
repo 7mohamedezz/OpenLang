@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   User, 
-  Settings as SettingsIcon, 
   Cpu, 
   Volume2, 
   Database, 
@@ -16,7 +15,6 @@ import {
   ExternalLink, 
   Activity, 
   Sliders, 
-  VolumeX, 
   Globe, 
   Target, 
   Clock, 
@@ -26,11 +24,7 @@ import {
   RotateCcw, 
   Download, 
   ShieldCheck, 
-  Zap, 
   Mic, 
-  MessageSquare, 
-  HelpCircle,
-  Play,
   Languages,
   Rocket,
   GraduationCap,
@@ -53,6 +47,7 @@ import {
 import { ISettings, IEnrollment, CEFR, ILanguage, INativeLanguage } from '../types';
 import { fetchSettings, saveSettings, testAIConnection, fetchProviderModels, exportUserData, resetUserData } from '../services/api';
 import { speechService } from '../services/speech';
+import { VoiceProvidersPanel } from './VoiceProvidersPanel';
 
 interface SettingsProfileViewProps {
   progress: IEnrollment | null;
@@ -120,24 +115,34 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
   const lastSavedSettings = useRef('');
   const latestSettingsSnapshot = useRef('');
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
-  latestSettingsSnapshot.current = JSON.stringify(settings);
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; latencyMs: number; message: string; modelUsed: string } | null>(null);
-  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [isVoiceTesting, setIsVoiceTesting] = useState(false);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [isLoadingModels, setIsLoadingModels] = useState(false);
   const [modelsError, setModelsError] = useState('');
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [dataNotice, setDataNotice] = useState('');
 
   useEffect(() => {
-    loadSettings();
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      const updateVoices = () => {
-        setAvailableVoices(speechService.getAvailableVoices());
-      };
-      updateVoices();
-      window.speechSynthesis.onvoiceschanged = updateVoices;
+    latestSettingsSnapshot.current = JSON.stringify(settings);
+  }, [settings]);
+
+  const loadSettings = async () => {
+    try {
+      const data = await fetchSettings();
+      if (data) {
+        lastSavedSettings.current = JSON.stringify(data);
+        setSettings(data);
+        setHasLoadedSettings(true);
+        speechService.applySettings(data);
+      }
+    } catch (e) {
+      console.error('Failed to load settings:', e);
     }
+  };
+
+  useEffect(() => {
+    void loadSettings();
   }, [language?.code]);
 
   useEffect(() => {
@@ -194,20 +199,6 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
     return () => window.clearTimeout(timer);
   }, [activeSubTab, settings.provider, settings.apiKey, settings.customEndpoint]);
 
-  const loadSettings = async () => {
-    try {
-      const data = await fetchSettings();
-      if (data) {
-        lastSavedSettings.current = JSON.stringify(data);
-        setSettings(data);
-        setHasLoadedSettings(true);
-        speechService.applySettings(data);
-      }
-    } catch (e) {
-      console.error('Failed to load settings:', e);
-    }
-  };
-
   const handleTestConnection = async () => {
     setIsTesting(true);
     setTestResult(null);
@@ -252,22 +243,6 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
     }
   };
 
-  const handleTestVoice = () => {
-    setIsVoiceTesting(true);
-    speechService.speed = settings.voiceSpeed;
-    speechService.pitch = settings.voicePitch || 1.0;
-    speechService.setLanguage(language?.code ?? 'en', settings.voiceVariant);
-    speechService.preferredVoiceName = settings.preferredVoiceName || '';
-
-    const sampleText = `Hello ${settings.userName || 'there'}! I am your AI ${language?.name ?? 'language'} tutor. We are currently practicing for ${settings.dailyGoalMinutes} minutes a day at the ${progress?.cefrLevel || 'A1'} CEFR level. Your pronunciation and fluency will improve every single day!`;
-    
-    speechService.speak(
-      sampleText,
-      () => setIsVoiceTesting(true),
-      () => setIsVoiceTesting(false)
-    );
-  };
-
   const handleExportData = async () => {
     try {
       const data = await exportUserData();
@@ -285,20 +260,21 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
   };
 
   const handleResetData = async () => {
-    if (window.confirm('Are you sure you want to reset your learning progress and grammar mistakes? This action cannot be undone.')) {
-      try {
-        await resetUserData();
-        onRefreshProgress();
-        speechService.playAudioChime('levelUp');
-        alert('Learning progress and error logs have been reset to start fresh!');
-      } catch (e) {
-        console.error(e);
-      }
+    try {
+      await resetUserData();
+      onRefreshProgress();
+      setConfirmingReset(false);
+      setDataNotice('Learning progress and mistake logs have been reset.');
+      speechService.playAudioChime('levelUp');
+    } catch (e) {
+      console.error(e);
+      setDataNotice('Could not reset learning progress. Please try again.');
     }
   };
 
   const currentAvatar = AVATAR_OPTIONS.find(a => a.id === settings.userAvatar) || AVATAR_OPTIONS[0];
   const currentLevelInfo = CEFR_LEVELS_INFO[progress?.cefrLevel || 'A1'];
+  const nativeLangLabel = nativeLanguages.find(l => l.code === settings.nativeLanguage)?.name || settings.nativeLanguage;
 
   // Achievements calculation
   const achievements = [
@@ -311,7 +287,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
   ];
 
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto', padding: '32px 20px 80px' }}>
+    <div className="page">
       {/* Page Hero Profile Banner */}
       <div className="glass-panel" style={{
         padding: '32px',
@@ -374,7 +350,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Languages size={15} color="var(--blue)" />
-                Native: <strong>{settings.nativeLanguage}</strong>
+                Native: <strong>{nativeLangLabel}</strong>
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Clock size={15} color="var(--blue)" />
@@ -446,14 +422,14 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
       {activeSubTab === 'profile' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
           {/* Lifetime Stats Quick Overview */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 16 }}>
+          <div className="stats-grid">
             {[
               { label: 'Total Experience', value: `${progress?.xp || 0} XP`, icon: Trophy, color: 'var(--gold)', bg: 'var(--gold-wash)' },
-              { label: 'Practice Streak', value: `${progress?.streakDays || 1} Days`, icon: Flame, color: 'var(--accent)', bg: 'var(--accent-wash)' },
-              { label: 'Speaking Logged', value: `${progress?.speakingMinutes || 0} Mins`, icon: Mic, color: 'var(--blue)', bg: 'var(--blue-wash)' },
-              { label: 'Vocabulary Saved', value: `${progress?.wordsLearned || 0} Words`, icon: BookOpen, color: 'var(--green)', bg: 'var(--green-wash)' },
+              { label: 'Practice Streak', value: `${progress?.streakDays || 1} ${(progress?.streakDays || 1) === 1 ? 'Day' : 'Days'}`, icon: Flame, color: 'var(--accent)', bg: 'var(--accent-wash)' },
+              { label: 'Speaking Logged', value: `${progress?.speakingMinutes || 0} ${(progress?.speakingMinutes || 0) === 1 ? 'Min' : 'Mins'}`, icon: Mic, color: 'var(--blue)', bg: 'var(--blue-wash)' },
+              { label: 'Vocabulary Saved', value: `${progress?.wordsLearned || 0} ${(progress?.wordsLearned || 0) === 1 ? 'Word' : 'Words'}`, icon: BookOpen, color: 'var(--green)', bg: 'var(--green-wash)' },
               { label: 'Accuracy Rating', value: `${progress?.accuracyScore || 85}%`, icon: ShieldCheck, color: 'var(--blue)', bg: 'var(--blue-wash)' },
-              { label: 'Completed Lessons', value: `${progress?.completedLessons.length || 0} Lessons`, icon: Target, color: 'var(--accent)', bg: 'var(--accent-wash)' },
+              { label: 'Completed Lessons', value: `${progress?.completedLessons.length || 0} ${(progress?.completedLessons.length || 0) === 1 ? 'Lesson' : 'Lessons'}`, icon: Target, color: 'var(--accent)', bg: 'var(--accent-wash)' },
             ].map((stat, i) => {
               const Icon = stat.icon;
               return (
@@ -1220,25 +1196,17 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
         </div>
       )}
 
-      {/* ===================== TAB 3: VOICE & AUDIO TUNING ===================== */}
+      {/* ===================== TAB 3: VOICE & AI PROVIDER ===================== */}
       {activeSubTab === 'voice' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+          <VoiceProvidersPanel language={language} />
+
           <div className="glass-panel" style={{ padding: '28px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Volume2 size={22} color="var(--blue)" />
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--ink)' }}>
-                  Voice and accent
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={handleTestVoice}
-                className="btn-primary"
-                style={{ padding: '8px 18px', fontSize: '0.88rem' }}
-              >
-                <Play size={16} /> {isVoiceTesting ? 'Playing Voice...' : 'Preview Voice'}
-              </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
+              <Volume2 size={22} color="var(--blue)" />
+              <h2 style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--ink)' }}>
+                Voice and accent
+              </h2>
             </div>
 
             {/* Accent / variant Cards */}
@@ -1270,27 +1238,6 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 })}
               </div>
             </div>
-
-            {/* Browser Installed Voice Override */}
-            {availableVoices.length > 0 && (
-              <div style={{ marginBottom: 24 }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 8 }}>
-                  Specific System Synthesis Voice (Optional)
-                </label>
-                <select
-                  value={settings.preferredVoiceName || ''}
-                  onChange={e => setSettings(s => ({ ...s, preferredVoiceName: e.target.value }))}
-                  style={{ width: '100%', padding: '12px 14px', background: 'var(--paper-raised)', border: '1px solid var(--border-subtle)', borderRadius: 2, color: 'var(--ink)', fontSize: '0.92rem' }}
-                >
-                  <option value="">Auto-select natural voice based on accent</option>
-                  {availableVoices.map(v => (
-                    <option key={v.name} value={v.name} style={{ background: 'var(--paper-raised)', color: 'var(--ink)' }}>
-                      {v.name} ({v.lang})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
 
             {/* Sliders: Rate & Pitch */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: 24, marginBottom: 24 }}>
@@ -1471,14 +1418,42 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                     Reset all XP, streak counters, completed lessons, and grammar mistakes log to start a clean learning journey from scratch.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleResetData}
-                  className="btn-danger"
-                  style={{ alignSelf: 'flex-start' }}
-                >
-                  <RotateCcw size={16} /> Reset Progress
-                </button>
+                {confirmingReset ? (
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={() => void handleResetData()}
+                      className="btn-danger"
+                      style={{ background: 'var(--accent)', color: '#fff' }}
+                    >
+                      Yes, reset everything
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingReset(false)}
+                      className="btn-secondary"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDataNotice('');
+                      setConfirmingReset(true);
+                    }}
+                    className="btn-danger"
+                    style={{ alignSelf: 'flex-start' }}
+                  >
+                    <RotateCcw size={16} /> Reset Progress
+                  </button>
+                )}
+                {dataNotice && (
+                  <div role="status" className="mono" style={{ marginTop: 12, color: 'var(--ink-2)' }}>
+                    {dataNotice}
+                  </div>
+                )}
               </div>
             </div>
           </div>

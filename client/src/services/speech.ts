@@ -1,4 +1,13 @@
-// Browser Web Speech API & Audio Synthesis Service
+// Browser Web Speech API fallback plus server-side AI voice playback/recording.
+
+import { getVoiceRuntimeStatus, synthesizeVoice, transcribeVoice } from './voice';
+
+interface ActivePlayback {
+  audio: HTMLAudioElement;
+  url: string;
+  onEnd?: () => void;
+  finished: boolean;
+}
 
 export class SpeechService {
   private recognition: any = null;
@@ -11,7 +20,17 @@ export class SpeechService {
   public preferredVoiceName: string = '';
   public soundEffectsEnabled: boolean = true;
   public autoPlay: boolean = true;
+  public onNotice?: (message: string) => void;
   private audioCtx: AudioContext | null = null;
+  private lastNoticeMessage = '';
+  private lastNoticeAt = 0;
+  private speechSeq = 0;
+  private activePlayback: ActivePlayback | null = null;
+  private listenGeneration = 0;
+  private pendingListenStart = false;
+  private serverRecorder: MediaRecorder | null = null;
+  private serverStream: MediaStream | null = null;
+  private serverChunks: Blob[] = [];
 
   public applySettings(settings: {
     voiceSpeed?: number;
@@ -64,15 +83,367 @@ export class SpeechService {
     );
   }
 
+  private notify(message: string): void {
+    const now = Date.now();
+    if (this.lastNoticeMessage === message && now - this.lastNoticeAt < 8000) return;
+    this.lastNoticeMessage = message;
+    this.lastNoticeAt = now;
+    this.onNotice?.(message);
+  }
+
+  private clearActivePlayback(invokeEnd: boolean): void {
+    const playback = this.activePlayback;
+    if (!playback) return;
+    this.activePlayback = null;
+    if (playback.finished) return;
+    playback.finished = true;
+    playback.audio.onplaying = null;
+    playback.audio.onended = null;
+    playback.audio.onerror = null;
+    try {
+      playback.audio.pause();
+    } catch {
+      // Ignore pause failures on an already-stopped element.
+    }
+    URL.revokeObjectURL(playback.url);
+    if (invokeEnd) playback.onEnd?.();
+  }
+
+  public speak(
+    text: string,
+    onStart?: () => void,
+    onEnd?: () => void
+  ): void {
+    const seq = ++this.speechSeq;
+    this.clearActivePlayback(true);
+    if (this.synth) this.synth.cancel();
+
+    const cleanText = text.replace(/[*_#`~]/g, '').trim();
+    if (!cleanText) {
+      if (onEnd) onEnd();
+      return;
+    }
+
+    void getVoiceRuntimeStatus().then(status => {
+      if (seq !== this.speechSeq) return;
+      if (!status.enabled || !status.tts.enabled) {
+        this.speakBrowser(text, onStart, onEnd, seq);
+        return;
+      }
+      synthesizeVoice(text, {
+        language: this.languageCode,
+        variant: this.variant,
+        speed: this.speed
+      }).then(blob => {
+        if (seq !== this.speechSeq) return;
+        this.playServerAudio(blob, onStart, onEnd, seq);
+      }).catch((error: unknown) => {
+        if (seq !== this.speechSeq) return;
+        const reason = error instanceof Error && error.message ? error.message : 'Could not generate AI voice audio.';
+        this.notify(`AI voice failed: ${reason}`);
+        if (onEnd) onEnd();
+      });
+    }).catch(() => {
+      if (seq !== this.speechSeq) return;
+      this.speakBrowser(text, onStart, onEnd, seq);
+    });
+  }
+
+  private playServerAudio(
+    blob: Blob,
+    onStart: (() => void) | undefined,
+    onEnd: (() => void) | undefined,
+    seq: number
+  ): void {
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    const playback: ActivePlayback = { audio, url, onEnd, finished: false };
+    this.activePlayback = playback;
+
+    const fail = (error?: unknown) => {
+      if (playback.finished) return;
+      playback.finished = true;
+      if (this.activePlayback === playback) this.activePlayback = null;
+      URL.revokeObjectURL(url);
+      if (seq !== this.speechSeq) return;
+      const errName = error && typeof error === 'object' && 'name' in error ? String((error as any).name) : '';
+      if (errName === 'NotAllowedError') {
+        this.notify('Autoplay was blocked by your browser. Click the Listen button to hear the AI voice.');
+      } else if (errName !== 'AbortError') {
+        this.notify('AI voice audio could not be played. Click the Listen button to try again.');
+      }
+      if (onEnd) onEnd();
+    };
+
+    audio.onplaying = () => {
+      if (this.activePlayback === playback && !playback.finished && onStart) onStart();
+    };
+    audio.onended = () => {
+      if (playback.finished) return;
+      playback.finished = true;
+      if (this.activePlayback === playback) this.activePlayback = null;
+      URL.revokeObjectURL(url);
+      if (onEnd) onEnd();
+    };
+    audio.onerror = () => fail();
+    audio.play().catch(fail);
+  }
+
+  private pickBestBrowserVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+    if (!voices.length) return undefined;
+    if (this.preferredVoiceName) {
+      const selected = voices.find(v => v.name === this.preferredVoiceName);
+      if (selected) return selected;
+    }
+
+    const targetVariant = this.variant.toLowerCase();
+    const targetLang = this.languageCode.toLowerCase();
+    const matching = voices.filter(v => v.lang.toLowerCase().startsWith(targetLang));
+    if (!matching.length) return undefined;
+
+    const scoreVoice = (voice: SpeechSynthesisVoice): number => {
+      let score = 0;
+      const name = voice.name.toLowerCase();
+      if (voice.lang.toLowerCase() === targetVariant) score += 20;
+      // Strongly prefer neural / natural / cloud voices over robotic desktop SAPI voices.
+      if (/(natural|neural|online)/i.test(name)) score += 60;
+      if (/google/i.test(name)) score += 45;
+      if (/(enhanced|premium|siri|samantha|aria|jenny|guy|sonia|libby|ava|andrew|emma)/i.test(name)) score += 30;
+      if (!voice.localService) score += 15;
+      if (/(david|zira|mark|espeak|festival|mbrola)/i.test(name)) score -= 35;
+      return score;
+    };
+
+    return [...matching].sort((a, b) => scoreVoice(b) - scoreVoice(a))[0];
+  }
+
+  private speakBrowser(
+    text: string,
+    onStart: (() => void) | undefined,
+    onEnd: (() => void) | undefined,
+    seq: number
+  ): void {
+    if (!this.synth) {
+      if (onEnd) onEnd();
+      return;
+    }
+
+    // Stop ongoing speech
+    this.synth.cancel();
+
+    const cleanText = text.replace(/[*_#`~]/g, '');
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.rate = this.speed;
+    utterance.pitch = this.pitch;
+    utterance.lang = this.variant;
+
+    const voice = this.pickBestBrowserVoice(this.synth.getVoices());
+    if (voice) utterance.voice = voice;
+
+    utterance.onstart = () => {
+      if (seq === this.speechSeq && onStart) onStart();
+    };
+
+    utterance.onend = () => {
+      if (seq === this.speechSeq && onEnd) onEnd();
+    };
+
+    utterance.onerror = () => {
+      if (seq === this.speechSeq && onEnd) onEnd();
+    };
+
+    this.synth.speak(utterance);
+  }
+
+  public stopSpeaking(): void {
+    this.speechSeq += 1;
+    this.clearActivePlayback(true);
+    if (this.synth) {
+      this.synth.cancel();
+    }
+  }
+
+  // Automatic playback for tutor replies; the manual "Listen" buttons still use speak().
+  public speakAuto(text: string, onStart?: () => void, onEnd?: () => void): void {
+    if (this.autoPlay) this.speak(text, onStart, onEnd);
+  }
+
+  private releaseServerMedia(): void {
+    if (this.serverStream) {
+      this.serverStream.getTracks().forEach(track => {
+        try {
+          track.stop();
+        } catch {
+          // Ignore already-ended tracks.
+        }
+      });
+      this.serverStream = null;
+    }
+    this.serverRecorder = null;
+    this.serverChunks = [];
+  }
+
+  private cancelActiveListening(): void {
+    this.pendingListenStart = false;
+    const recorder = this.serverRecorder;
+    if (recorder) {
+      recorder.onstart = null;
+      recorder.onstop = null;
+      recorder.ondataavailable = null;
+      recorder.onerror = null;
+      if (recorder.state !== 'inactive') {
+        try {
+          recorder.stop();
+        } catch {
+          // Ignore stop failures while replacing a listener.
+        }
+      }
+    }
+    this.releaseServerMedia();
+    if (this.recognition) {
+      try {
+        this.recognition.onstart = null;
+        this.recognition.onend = null;
+        this.recognition.onerror = null;
+        this.recognition.onresult = null;
+        if (this.isListening) this.recognition.stop();
+      } catch {
+        // Ignore recognition stop failures while replacing a listener.
+      }
+    }
+    this.isListening = false;
+  }
+
   public startListening(
     onResult: (text: string) => void,
     onStateChange?: (listening: boolean) => void,
     onError?: (error: any) => void
   ): void {
+    this.cancelActiveListening();
+    const generation = ++this.listenGeneration;
+    this.pendingListenStart = true;
+
+    void getVoiceRuntimeStatus().then(status => {
+      if (generation !== this.listenGeneration) return;
+      const supportsRecorder = typeof MediaRecorder !== 'undefined'
+        && typeof navigator !== 'undefined'
+        && !!navigator.mediaDevices?.getUserMedia;
+      if (status.enabled && status.stt.enabled && supportsRecorder) {
+        this.startServerListening(generation, onResult, onStateChange, onError);
+        return;
+      }
+      this.pendingListenStart = false;
+      this.startBrowserListening(onResult, onStateChange, onError, generation);
+    }).catch(() => {
+      if (generation !== this.listenGeneration) return;
+      this.pendingListenStart = false;
+      this.startBrowserListening(onResult, onStateChange, onError, generation);
+    });
+  }
+
+  private startServerListening(
+    generation: number,
+    onResult: (text: string) => void,
+    onStateChange?: (listening: boolean) => void,
+    onError?: (error: any) => void
+  ): void {
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+      if (generation !== this.listenGeneration) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      this.pendingListenStart = false;
+      this.serverStream = stream;
+      let recorder: MediaRecorder;
+      try {
+        recorder = new MediaRecorder(stream);
+      } catch (error) {
+        stream.getTracks().forEach(track => track.stop());
+        this.serverStream = null;
+        if (this.recognition) {
+          this.startBrowserListening(onResult, onStateChange, onError, generation);
+        } else if (onError) {
+          onError(error);
+        }
+        return;
+      }
+      this.serverRecorder = recorder;
+      this.serverChunks = [];
+
+      recorder.ondataavailable = event => {
+        if (event.data && event.data.size > 0) this.serverChunks.push(event.data);
+      };
+      recorder.onstart = () => {
+        if (generation !== this.listenGeneration) return;
+        this.isListening = true;
+        if (onStateChange) onStateChange(true);
+      };
+      recorder.onerror = () => {
+        if (generation !== this.listenGeneration) return;
+        this.releaseServerMedia();
+        this.isListening = false;
+        if (onStateChange) onStateChange(false);
+        if (onError) onError(new Error('Audio recording failed.'));
+      };
+      recorder.onstop = () => {
+        if (generation !== this.listenGeneration) return;
+        const chunks = this.serverChunks.slice();
+        const mimeType = recorder.mimeType || 'audio/webm';
+        this.releaseServerMedia();
+        this.isListening = false;
+        if (onStateChange) onStateChange(false);
+
+        const blob = new Blob(chunks, { type: mimeType });
+        if (!blob.size) {
+          if (onError) onError(new Error('No audio was recorded.'));
+          return;
+        }
+        transcribeVoice(blob, { language: this.variant }).then(result => {
+          if (generation !== this.listenGeneration) return;
+          const text = (result.text || '').trim();
+          if (text) onResult(text);
+          else if (onError) onError(new Error('No speech was detected.'));
+        }).catch(() => {
+          if (generation !== this.listenGeneration) return;
+          this.notify('Server transcription failed; using the browser speech recognizer instead.');
+          this.startBrowserListening(onResult, onStateChange, onError, generation);
+        });
+      };
+
+      try {
+        recorder.start();
+      } catch (error) {
+        this.releaseServerMedia();
+        if (this.recognition) {
+          this.startBrowserListening(onResult, onStateChange, onError, generation);
+        } else if (onError) {
+          onError(error);
+        }
+      }
+    }).catch(error => {
+      if (generation !== this.listenGeneration) return;
+      this.pendingListenStart = false;
+      if (this.recognition) {
+        this.startBrowserListening(onResult, onStateChange, onError, generation);
+      } else if (onError) {
+        onError(error);
+      }
+    });
+  }
+
+  private startBrowserListening(
+    onResult: (text: string) => void,
+    onStateChange?: (listening: boolean) => void,
+    onError?: (error: any) => void,
+    generation?: number
+  ): void {
+    this.pendingListenStart = false;
     if (!this.recognition) {
       if (onError) onError('Speech recognition not supported in this browser.');
       return;
     }
+    const isCurrent = () => generation === undefined || generation === this.listenGeneration;
+    if (!isCurrent()) return;
 
     if (this.isListening) {
       this.stopListening();
@@ -81,24 +452,28 @@ export class SpeechService {
     this.recognition.lang = this.variant;
 
     this.recognition.onstart = () => {
+      if (!isCurrent()) return;
       this.isListening = true;
       if (onStateChange) onStateChange(true);
     };
 
     this.recognition.onend = () => {
+      if (!isCurrent()) return;
       this.isListening = false;
       if (onStateChange) onStateChange(false);
     };
 
     this.recognition.onerror = (e: any) => {
+      if (!isCurrent()) return;
       this.isListening = false;
       if (onStateChange) onStateChange(false);
       if (onError) onError(e);
     };
 
     this.recognition.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
-      onResult(transcript);
+      if (!isCurrent()) return;
+      const transcript = event.results?.[0]?.[0]?.transcript;
+      if (typeof transcript === 'string') onResult(transcript);
     };
 
     try {
@@ -109,6 +484,27 @@ export class SpeechService {
   }
 
   public stopListening(): void {
+    if (this.pendingListenStart) {
+      this.pendingListenStart = false;
+      this.listenGeneration += 1;
+      this.isListening = false;
+      return;
+    }
+    if (this.serverRecorder) {
+      const recorder = this.serverRecorder;
+      if (recorder.state !== 'inactive') {
+        try {
+          recorder.stop();
+        } catch (error) {
+          console.warn('Stop recording error:', error);
+          this.releaseServerMedia();
+        }
+      } else {
+        this.releaseServerMedia();
+      }
+      this.isListening = false;
+      return;
+    }
     if (this.recognition && this.isListening) {
       try {
         this.recognition.stop();
@@ -117,67 +513,6 @@ export class SpeechService {
       }
     }
     this.isListening = false;
-  }
-
-  public speak(
-    text: string, 
-    onStart?: () => void, 
-    onEnd?: () => void
-  ): void {
-    if (!this.synth) return;
-
-    // Stop ongoing speech
-    this.synth.cancel();
-
-    const cleanText = text.replace(/[*_#`~]/g, ''); // strip markdown tokens
-    const utterance = new SpeechSynthesisUtterance(cleanText);
-    utterance.rate = this.speed;
-    utterance.pitch = this.pitch;
-    utterance.lang = this.variant;
-
-    const voices = this.synth.getVoices();
-    
-    // Priority 1: Specifically chosen voice
-    if (this.preferredVoiceName) {
-      const selectedVoice = voices.find(v => v.name === this.preferredVoiceName);
-      if (selectedVoice) {
-        utterance.voice = selectedVoice;
-      }
-    }
-
-    // Priority 2: Exact variant, then any voice in the course language
-    if (!utterance.voice) {
-      const voice = voices.find(v => v.lang.toLowerCase() === this.variant.toLowerCase())
-        || voices.find(v => v.lang.toLowerCase().startsWith(this.languageCode.toLowerCase()));
-      if (voice) {
-        utterance.voice = voice;
-      }
-    }
-
-    utterance.onstart = () => {
-      if (onStart) onStart();
-    };
-
-    utterance.onend = () => {
-      if (onEnd) onEnd();
-    };
-
-    utterance.onerror = () => {
-      if (onEnd) onEnd();
-    };
-
-    this.synth.speak(utterance);
-  }
-
-  public stopSpeaking(): void {
-    if (this.synth) {
-      this.synth.cancel();
-    }
-  }
-
-  // Automatic playback for tutor replies; the manual "Listen" buttons still use speak().
-  public speakAuto(text: string, onStart?: () => void, onEnd?: () => void): void {
-    if (this.autoPlay) this.speak(text, onStart, onEnd);
   }
 
   // Synthesize clean UI sounds using Web Audio API

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { 
   fetchLanguages,
@@ -40,6 +40,7 @@ import { MistakesView } from './components/MistakesView';
 import { LessonView } from './components/LessonView';
 import { SettingsProfileView } from './components/SettingsProfileView';
 import { speechService } from './services/speech';
+import { getVoiceRuntimeStatus } from './services/voice';
 
 function pickLanguage(override: string | undefined, stored: string | undefined, list: ILanguage[]): string {
   for (const candidate of [override, stored, list[0]?.code, 'en']) {
@@ -66,6 +67,8 @@ export const App: React.FC = () => {
   const [dueCount, setDueCount] = useState(0);
   const [supportsModes, setSupportsModes] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [voiceNotice, setVoiceNotice] = useState('');
+  const voiceNoticeTimer = useRef<number | undefined>(undefined);
 
   // Modes Data
   const [scenarios, setScenarios] = useState<IRoleplayScenario[]>([]);
@@ -80,6 +83,19 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     void loadInitialData();
+    void getVoiceRuntimeStatus();
+  }, []);
+
+  useEffect(() => {
+    speechService.onNotice = (message: string) => {
+      setVoiceNotice(message);
+      window.clearTimeout(voiceNoticeTimer.current);
+      voiceNoticeTimer.current = window.setTimeout(() => setVoiceNotice(''), 6000);
+    };
+    return () => {
+      speechService.onNotice = undefined;
+      window.clearTimeout(voiceNoticeTimer.current);
+    };
   }, []);
 
   const loadInitialData = async (languageOverride?: string) => {
@@ -205,6 +221,15 @@ export const App: React.FC = () => {
     }
   };
 
+  const refreshDueCount = async () => {
+    try {
+      const reviewData = await fetchReview(activeLanguage);
+      setDueCount(reviewData.dueCount);
+    } catch {
+      // Ignore background refresh errors.
+    }
+  };
+
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       {/* Top Navbar */}
@@ -259,6 +284,7 @@ export const App: React.FC = () => {
             nativeLanguage={nativeLanguage}
             onProgress={setProgress}
             onComplete={handleLessonCompleted}
+            onReviewUpdated={refreshDueCount}
             onPractiseWithTutor={handlePractiseWithTutor}
             onExit={() => {
               setSelectedLesson(null);
@@ -286,6 +312,7 @@ export const App: React.FC = () => {
             onLessonCompleted={handleLessonCompleted}
             onLessonClosed={() => setSelectedLesson(null)}
             onRefreshProgress={loadInitialData}
+            onOpenSettings={() => setActiveTab('settings')}
           />
         )}
 
@@ -294,6 +321,7 @@ export const App: React.FC = () => {
             scenarios={scenarios}
             currentLevel={progress?.cefrLevel || 'A1'}
             onRefreshProgress={loadInitialData}
+            onOpenSettings={() => setActiveTab('settings')}
           />
         )}
 
@@ -302,6 +330,7 @@ export const App: React.FC = () => {
             characters={characters}
             currentLevel={progress?.cefrLevel || 'A1'}
             onRefreshProgress={loadInitialData}
+            onOpenSettings={() => setActiveTab('settings')}
           />
         )}
 
@@ -310,6 +339,7 @@ export const App: React.FC = () => {
             debates={debates}
             currentLevel={progress?.cefrLevel || 'A1'}
             onRefreshProgress={loadInitialData}
+            onOpenSettings={() => setActiveTab('settings')}
           />
         )}
 
@@ -318,6 +348,7 @@ export const App: React.FC = () => {
             contacts={callContacts}
             currentLevel={progress?.cefrLevel || 'A1'}
             onRefreshProgress={loadInitialData}
+            onOpenSettings={() => setActiveTab('settings')}
           />
         )}
 
@@ -354,6 +385,32 @@ export const App: React.FC = () => {
           </>
         )}
       </main>
+
+      {voiceNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          onClick={() => setVoiceNotice('')}
+          style={{
+            position: 'fixed',
+            right: 20,
+            bottom: 20,
+            zIndex: 1000,
+            maxWidth: 380,
+            padding: '12px 16px',
+            background: 'var(--ink)',
+            color: 'var(--paper)',
+            border: '1px solid var(--rule-strong)',
+            borderRadius: 2,
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.18)',
+            fontSize: '0.84rem',
+            lineHeight: 1.45,
+            cursor: 'pointer'
+          }}
+        >
+          {voiceNotice}
+        </div>
+      )}
     </div>
   );
 };

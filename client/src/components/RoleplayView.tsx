@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { 
   CheckCircle2, 
   Circle, 
@@ -11,7 +11,7 @@ import {
   MessageCircle
 } from 'lucide-react';
 import { IRoleplayScenario, IChatMessage, CEFR } from '../types';
-import { sendChatMessage } from '../services/api';
+import { getErrorMessage, sendChatMessage } from '../services/api';
 import { speechService } from '../services/speech';
 import { IconFromName } from './IconFromName';
 
@@ -19,12 +19,14 @@ interface RoleplayViewProps {
   scenarios: IRoleplayScenario[];
   currentLevel: CEFR;
   onRefreshProgress?: () => void;
+  onOpenSettings?: () => void;
 }
 
 export const RoleplayView: React.FC<RoleplayViewProps> = ({
   scenarios,
   currentLevel,
-  onRefreshProgress
+  onRefreshProgress,
+  onOpenSettings
 }) => {
   const [activeScenario, setActiveScenario] = useState<IRoleplayScenario | null>(null);
   const [messages, setMessages] = useState<IChatMessage[]>([]);
@@ -32,9 +34,16 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
   const [completedGoals, setCompletedGoals] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [requestError, setRequestError] = useState('');
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isLoading]);
 
   const startScenario = (scenario: IRoleplayScenario) => {
     setActiveScenario(scenario);
+    setRequestError('');
     setCompletedGoals(new Set());
     const initMsg: IChatMessage = {
       id: `ai-init`,
@@ -51,6 +60,7 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
     if (!text || isLoading || !activeScenario) return;
 
     setInputValue('');
+    setRequestError('');
     const userMsg: IChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
@@ -74,13 +84,17 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
         id: `ai-${Date.now()}`,
         role: 'assistant',
         content: response.reply,
-        feedback: response.feedback,
         betterAlternatives: response.betterAlternatives,
         suggestedStarters: response.suggestedStarters,
         timestamp: new Date()
       };
 
-      setMessages(prev => [...prev, assistantMsg]);
+      setMessages(prev => [
+        ...prev.map(m => m.id === userMsg.id
+          ? { ...m, isCorrect: !response.feedback?.length, feedback: response.feedback || [] }
+          : m),
+        assistantMsg
+      ]);
       speechService.speakAuto(response.reply);
 
       const goalToComplete = Math.min(Math.floor(newHistory.length / 2), activeScenario.goals.length - 1);
@@ -91,6 +105,7 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
       if (onRefreshProgress) onRefreshProgress();
     } catch (e) {
       console.error(e);
+      setRequestError(getErrorMessage(e, 'No reply from the AI provider. Check your AI settings and try again.'));
     } finally {
       setIsLoading(false);
     }
@@ -98,7 +113,7 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
 
   if (activeScenario) {
     return (
-      <div className="page page--narrow" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 118px)', paddingBottom: 24 }}>
+      <div className="page page--narrow chat-shell">
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, paddingBottom: 14, borderBottom: '1px solid var(--ink)' }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
             <button onClick={() => setActiveScenario(null)} className="btn-secondary" style={{ padding: '6px' }} aria-label="Back to scenarios">
@@ -162,6 +177,22 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
                   </div>
                 </div>
 
+                {isUser && m.feedback && m.feedback.length > 0 && (
+                  <div style={{ borderLeft: '2px solid var(--accent)', padding: '4px 0 4px 12px', marginTop: 8 }}>
+                    <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--accent-ink)', marginBottom: 4 }}>Correction</div>
+                    {m.feedback.map((fb, fbIdx) => (
+                      <div key={fbIdx} style={{ fontSize: '0.84rem', marginBottom: 6 }}>
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <span style={{ textDecoration: 'line-through', color: 'var(--ink-3)' }}>{fb.original}</span>
+                          <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{fb.corrected}</span>
+                          <span className="mono" style={{ fontSize: '0.62rem' }}>{fb.category}</span>
+                        </div>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--ink-2)', fontStyle: 'italic', marginTop: 2 }}>{fb.explanation}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {idx === messages.length - 1 && m.suggestedStarters && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8, justifyContent: isUser ? 'flex-end' : 'flex-start' }}>
                     {m.suggestedStarters.map((s, sIdx) => (
@@ -175,7 +206,19 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
             );
           })}
           {isLoading && <div className="mono">The partner is replying…</div>}
+          <div ref={messagesEndRef} />
         </div>
+
+        {requestError && (
+          <div role="alert" style={{ marginBottom: 12, padding: '10px 14px', borderLeft: '2px solid var(--accent)', background: 'var(--accent-wash)', color: 'var(--accent-ink)', fontSize: '0.86rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <span>No reply from the AI provider. {requestError}</span>
+            {onOpenSettings && (
+              <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: '0.76rem' }} onClick={onOpenSettings}>
+                Configure AI
+              </button>
+            )}
+          </div>
+        )}
 
         <div style={{ borderTop: '1px solid var(--ink)', paddingTop: 14, display: 'flex', gap: 10, alignItems: 'center' }}>
           <button
@@ -227,25 +270,24 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
   return (
     <div className="page">
       <div className="page-head">
-        <div className="kicker">Roleplay</div>
+        <div className="kicker">Roleplay · {currentLevel}</div>
         <h1 className="page-title">Situations to practise</h1>
         <p className="page-lede">
           Everyday, travel and workplace scenes with a partner who answers whatever you say. Each scene lists what you need to achieve before it ends.
         </p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(330px, 100%), 1fr))', gap: 0, borderTop: '1px solid var(--rule)' }}>
-        {scenarios.map((sc, i) => (
-          <div
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(330px, 100%), 1fr))', gap: 18 }}>
+        {scenarios.map((sc) => (
+          <article
             key={sc.id}
+            className="glass-panel-interactive"
             style={{
               padding: '22px 24px 20px',
-              borderBottom: '1px solid var(--rule)',
-              borderRight: '1px solid var(--rule)',
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'space-between',
-              background: i % 2 === 0 ? 'transparent' : 'var(--paper-2)'
+              cursor: 'default'
             }}
           >
             <div>
@@ -270,10 +312,10 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
               </dl>
             </div>
 
-            <button className="btn-secondary" style={{ width: '100%' }} onClick={() => startScenario(sc)}>
+            <button type="button" className="btn-secondary" style={{ width: '100%' }} onClick={() => startScenario(sc)}>
               <MessageSquare size={15} /> Enter scene
             </button>
-          </div>
+          </article>
         ))}
       </div>
     </div>

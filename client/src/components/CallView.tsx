@@ -6,11 +6,10 @@ import {
   MicOff, 
   Volume2, 
   VolumeX, 
-  Award, 
-  ArrowLeft
+  Award
 } from 'lucide-react';
-import { ICallContact, IChatMessage, CEFR } from '../types';
-import { sendChatMessage } from '../services/api';
+import { ICallContact, CEFR } from '../types';
+import { getErrorMessage, sendChatMessage } from '../services/api';
 import { speechService } from '../services/speech';
 import { IconFromName } from './IconFromName';
 
@@ -18,22 +17,23 @@ interface CallViewProps {
   contacts: ICallContact[];
   currentLevel: CEFR;
   onRefreshProgress?: () => void;
+  onOpenSettings?: () => void;
 }
 
 export const CallView: React.FC<CallViewProps> = ({
   contacts,
   currentLevel,
-  onRefreshProgress
+  onRefreshProgress,
+  onOpenSettings
 }) => {
   const [activeContact, setActiveContact] = useState<ICallContact | null>(null);
   const [callState, setCallState] = useState<'idle' | 'calling' | 'connected' | 'ended'>('idle');
   const [callDuration, setCallDuration] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeakerOn, setIsSpeakerOn] = useState(true);
-  const [messages, setMessages] = useState<IChatMessage[]>([]);
   const [isPartnerSpeaking, setIsPartnerSpeaking] = useState(false);
-  const [latestTranscription, setLatestTranscription] = useState('');
   const [transcriptLog, setTranscriptLog] = useState<{ speaker: string; text: string }[]>([]);
+  const [callError, setCallError] = useState('');
 
   const timerRef = useRef<any>(null);
   const isCallActive = useRef(false);
@@ -57,6 +57,7 @@ export const CallView: React.FC<CallViewProps> = ({
     setCallState('calling');
     setCallDuration(0);
     setTranscriptLog([]);
+    setCallError('');
     isCallActive.current = true;
     isMutedRef.current = false;
     setIsMuted(false);
@@ -83,18 +84,16 @@ export const CallView: React.FC<CallViewProps> = ({
     if (!isCallActive.current || isMutedRef.current) return;
     speechService.startListening(
       (transcript) => {
-        setLatestTranscription(transcript);
         processUserTurn(transcript, contact);
       },
-      (listening) => {
-        // Listening status
-      },
+      undefined,
       (err) => console.warn('Call speech error:', err)
     );
   };
 
   const processUserTurn = async (userText: string, contact: ICallContact) => {
     if (!isCallActive.current) return;
+    setCallError('');
     setTranscriptLog(prev => [...prev, { speaker: 'You', text: userText }]);
 
     try {
@@ -124,6 +123,9 @@ export const CallView: React.FC<CallViewProps> = ({
       }
     } catch (e) {
       console.error(e);
+      if (isCallActive.current) {
+        setCallError(getErrorMessage(e, 'No reply from the AI provider. Check your AI settings and try again.'));
+      }
     }
   };
 
@@ -155,26 +157,26 @@ export const CallView: React.FC<CallViewProps> = ({
   // 1. Calling / connected
   if (activeContact && (callState === 'calling' || callState === 'connected')) {
     return (
-      <div className="page" style={{ maxWidth: 560 }}>
-        <div style={{ border: '1px solid var(--ink)', padding: '40px 32px 32px', display: 'flex', flexDirection: 'column', alignItems: 'center', minHeight: 580, justifyContent: 'space-between', background: 'var(--paper-raised)' }}>
+      <div className="page" style={{ maxWidth: 560, paddingTop: 28, paddingBottom: 32 }}>
+        <div style={{ border: '1px solid var(--ink)', padding: '28px 28px 24px', display: 'flex', flexDirection: 'column', alignItems: 'center', minHeight: 450, justifyContent: 'space-between', background: 'var(--paper-raised)' }}>
           <div style={{ textAlign: 'center' }}>
             <div style={{
-              width: 76, height: 76, borderRadius: '50%',
+              width: 68, height: 68, borderRadius: '50%',
               background: 'var(--paper-2)', border: '1px solid var(--rule-strong)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px'
+              display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 14px'
             }}>
-              <IconFromName name={activeContact.avatar} size={28} color="var(--ink)" />
+              <IconFromName name={activeContact.avatar} size={26} color="var(--ink)" />
             </div>
-            <h1 style={{ fontSize: '1.7rem', fontWeight: 600, marginBottom: 4 }}>
+            <h1 style={{ fontSize: '1.6rem', fontWeight: 600, marginBottom: 4 }}>
               {activeContact.name}
             </h1>
-            <div className="mono" style={{ marginBottom: 10 }}>{activeContact.role}</div>
+            <div className="mono" style={{ marginBottom: 8 }}>{activeContact.role}</div>
             <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem', color: callState === 'connected' ? 'var(--green)' : 'var(--gold)' }}>
               {callState === 'calling' ? 'Calling…' : `On the call · ${formatTime(callDuration)}`}
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, height: 52, margin: '24px 0' }} aria-hidden="true">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, height: 42, margin: '16px 0' }} aria-hidden="true">
             {[...Array(11)].map((_, i) => (
               <div
                 key={i}
@@ -208,6 +210,17 @@ export const CallView: React.FC<CallViewProps> = ({
               ? transcriptLog[transcriptLog.length - 1].text
               : 'Connecting…'}
           </div>
+
+          {callError && (
+            <div role="alert" style={{ marginTop: 16, width: '100%', padding: '10px 14px', borderLeft: '2px solid var(--accent)', background: 'var(--accent-wash)', color: 'var(--accent-ink)', fontSize: '0.86rem', textAlign: 'left', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+              <span>No reply from the AI provider. {callError}</span>
+              {onOpenSettings && (
+                <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: '0.76rem' }} onClick={onOpenSettings}>
+                  Configure AI
+                </button>
+              )}
+            </div>
+          )}
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 20, marginTop: 28 }}>
             <button
@@ -309,7 +322,7 @@ export const CallView: React.FC<CallViewProps> = ({
   return (
     <div className="page">
       <div className="page-head">
-        <div className="kicker">Phone calls</div>
+        <div className="kicker">Phone calls · {currentLevel}</div>
         <h1 className="page-title">Call someone</h1>
         <p className="page-lede">
           A voice-only conversation with no text to fall back on. Each contact answers the phone already in character.
@@ -318,7 +331,7 @@ export const CallView: React.FC<CallViewProps> = ({
 
       <div style={{ borderTop: '1px solid var(--rule)' }}>
         {contacts.map(c => (
-          <article key={c.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 200px', gap: 24, alignItems: 'center', padding: '20px 0', borderBottom: '1px solid var(--rule)' }}>
+          <article key={c.id} className="split-row" style={{ padding: '20px 0', borderBottom: '1px solid var(--rule)' }}>
             <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
               <div style={{
                 width: 44, height: 44, borderRadius: '50%', flexShrink: 0,
@@ -338,8 +351,8 @@ export const CallView: React.FC<CallViewProps> = ({
               </div>
             </div>
 
-            <button onClick={() => startCall(c)} className="btn-secondary">
-              <Phone size={15} /> Call {c.name}
+            <button type="button" onClick={() => startCall(c)} className="btn-secondary">
+              <Phone size={15} /> Call {c.name.split(' - ')[0]}
             </button>
           </article>
         ))}

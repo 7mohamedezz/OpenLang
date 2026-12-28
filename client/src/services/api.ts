@@ -51,6 +51,15 @@ async function readJson<T>(res: Response, fallback: string): Promise<T> {
   return data as T;
 }
 
+export function getErrorMessage(error: unknown, fallback: string): string {
+  const message = error instanceof Error ? error.message.trim() : '';
+  if (!message) return fallback;
+  if (/failed to fetch|networkerror|load failed/i.test(message)) {
+    return 'Could not reach the local server. Check that it is running and try again.';
+  }
+  return message;
+}
+
 export async function fetchLanguages(): Promise<{
   languages: ILanguage[];
   nativeLanguages: INativeLanguage[];

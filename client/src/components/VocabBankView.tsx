@@ -30,10 +30,6 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
   const [newDef, setNewDef] = useState('');
   const [newEx, setNewEx] = useState('');
 
-  useEffect(() => {
-    loadVocab();
-  }, [language]);
-
   const loadVocab = async () => {
     try {
       const data = await fetchVocab(language);
@@ -42,6 +38,19 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
       console.error(e);
     }
   };
+
+  useEffect(() => {
+    void loadVocab();
+  }, [language]);
+
+  useEffect(() => {
+    if (!showAddModal) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowAddModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showAddModal]);
 
   const handleUpdateMastery = async (id: string, current: 'learning' | 'reviewing' | 'mastered') => {
     const nextMap: Record<string, 'learning' | 'reviewing' | 'mastered'> = {
@@ -134,29 +143,35 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
           />
         </div>
 
-        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-          {['all', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map(lvl => {
-            const active = filterLevel === lvl;
-            return (
-              <button
-                key={lvl}
-                onClick={() => setFilterLevel(lvl)}
-                aria-pressed={active}
-                style={{
-                  background: active ? 'var(--ink)' : 'transparent',
-                  color: active ? 'var(--paper)' : 'var(--ink-3)',
-                  border: '1px solid ' + (active ? 'var(--ink)' : 'var(--rule)'),
-                  borderRadius: 2,
-                  padding: '4px 9px',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '0.72rem',
-                  cursor: 'pointer'
-                }}
-              >
-                {lvl === 'all' ? 'All' : lvl}
-              </button>
-            );
-          })}
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span className="mono">
+            {filteredItems.length} of {items.length} {items.length === 1 ? 'word' : 'words'}
+          </span>
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+            {['all', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map(lvl => {
+              const active = filterLevel === lvl;
+              return (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => setFilterLevel(lvl)}
+                  aria-pressed={active}
+                  style={{
+                    background: active ? 'var(--ink)' : 'transparent',
+                    color: active ? 'var(--paper)' : 'var(--ink-3)',
+                    border: '1px solid ' + (active ? 'var(--ink)' : 'var(--rule)'),
+                    borderRadius: 2,
+                    padding: '4px 9px',
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: '0.72rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {lvl === 'all' ? 'All' : lvl}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -251,16 +266,21 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
 
       {/* Add word */}
       {showAddModal && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgba(25, 28, 25, 0.55)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000,
-          padding: 20
-        }}>
+        <div
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setShowAddModal(false);
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(25, 28, 25, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: 20
+          }}
+        >
           <div role="dialog" aria-modal="true" aria-labelledby="add-word-title" style={{ width: '100%', maxWidth: 460, padding: 28, background: 'var(--paper)', border: '1px solid var(--ink)' }}>
             <h2 id="add-word-title" style={{ fontSize: '1.4rem', marginBottom: 4 }}>Add a word</h2>
             <p className="mono" style={{ marginBottom: 18 }}>Saved at level {currentLevel}</p>
@@ -274,6 +294,7 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
                   id="new-word"
                   type="text"
                   required
+                  autoFocus
                   value={newWord}
                   onChange={e => setNewWord(e.target.value)}
                   placeholder="ephemeral"
