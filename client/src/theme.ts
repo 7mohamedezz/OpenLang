@@ -1,13 +1,13 @@
 import { CEFR } from './types';
 
-/** Muted, print-like level colours so the six CEFR bands read as one family. */
+/** Muted, print-like level colours so the six CEFR bands read as one family in both light and dark modes. */
 export const LEVEL_COLORS: Record<CEFR, string> = {
-  A1: '#4f6b55',
-  A2: '#3d6470',
-  B1: '#2c4a6b',
-  B2: '#4a4570',
-  C1: '#7a3b4d',
-  C2: '#765a26'
+  A1: 'var(--level-a1)',
+  A2: 'var(--level-a2)',
+  B1: 'var(--level-b1)',
+  B2: 'var(--level-b2)',
+  C1: 'var(--level-c1)',
+  C2: 'var(--level-c2)'
 };
 
 export const levelColor = (level: CEFR | string | undefined): string =>

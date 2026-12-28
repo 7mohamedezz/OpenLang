@@ -195,6 +195,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
   const handleSend = async (textToSend?: string) => {
     const text = (textToSend || inputValue).trim();
     if (!text || isLoading || !activeChar) return;
+    speechService.unlockAudio();
 
     setInputValue('');
     setRequestError('');

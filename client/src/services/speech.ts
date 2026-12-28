@@ -3,11 +3,15 @@
 import { getVoiceRuntimeStatus, synthesizeVoice, transcribeVoice } from './voice';
 
 interface ActivePlayback {
-  audio: HTMLAudioElement;
-  url: string;
+  audio?: HTMLAudioElement;
+  source?: AudioBufferSourceNode;
+  url?: string;
   onEnd?: () => void;
   finished: boolean;
 }
+
+// Tiny silent WAV used to unlock the shared HTMLAudioElement on the first user gesture.
+const SILENT_WAV_DATA_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 export class SpeechService {
   private recognition: any = null;
@@ -22,6 +26,8 @@ export class SpeechService {
   public autoPlay: boolean = true;
   public onNotice?: (message: string) => void;
   private audioCtx: AudioContext | null = null;
+  private sharedAudio: HTMLAudioElement | null = null;
+  private audioUnlocked = false;
   private lastNoticeMessage = '';
   private lastNoticeAt = 0;
   private speechSeq = 0;
@@ -69,6 +75,53 @@ export class SpeechService {
         this.recognition.interimResults = false;
         this.recognition.lang = this.variant;
       }
+
+      const handleFirstGesture = () => {
+        this.unlockAudio();
+        window.removeEventListener('pointerdown', handleFirstGesture);
+        window.removeEventListener('keydown', handleFirstGesture);
+      };
+      window.addEventListener('pointerdown', handleFirstGesture, { passive: true });
+      window.addEventListener('keydown', handleFirstGesture, { passive: true });
+    }
+  }
+
+  public unlockAudio(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      if (!this.audioCtx) {
+        const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext;
+        if (AudioCtxClass) this.audioCtx = new AudioCtxClass();
+      }
+      if (this.audioCtx && this.audioCtx.state === 'suspended') {
+        void this.audioCtx.resume().catch(() => {});
+      }
+    } catch {
+      // Ignore audio context unlock errors.
+    }
+
+    if (this.audioUnlocked) return;
+    try {
+      if (!this.sharedAudio) {
+        this.sharedAudio = new Audio();
+        this.sharedAudio.preload = 'auto';
+      }
+      if (!this.activePlayback) {
+        this.sharedAudio.src = SILENT_WAV_DATA_URI;
+        this.sharedAudio.muted = true;
+        void this.sharedAudio.play().then(() => {
+          if (this.sharedAudio && !this.activePlayback) {
+            this.sharedAudio.pause();
+            this.sharedAudio.currentTime = 0;
+            this.sharedAudio.muted = false;
+          }
+          this.audioUnlocked = true;
+        }).catch(() => {
+          if (this.sharedAudio) this.sharedAudio.muted = false;
+        });
+      }
+    } catch {
+      // Ignore media element unlock errors.
     }
   }
 
@@ -97,15 +150,25 @@ export class SpeechService {
     this.activePlayback = null;
     if (playback.finished) return;
     playback.finished = true;
-    playback.audio.onplaying = null;
-    playback.audio.onended = null;
-    playback.audio.onerror = null;
-    try {
-      playback.audio.pause();
-    } catch {
-      // Ignore pause failures on an already-stopped element.
+    if (playback.audio) {
+      playback.audio.onplaying = null;
+      playback.audio.onended = null;
+      playback.audio.onerror = null;
+      try {
+        playback.audio.pause();
+      } catch {
+        // Ignore pause failures on an already-stopped element.
+      }
     }
-    URL.revokeObjectURL(playback.url);
+    if (playback.source) {
+      playback.source.onended = null;
+      try {
+        playback.source.stop();
+      } catch {
+        // Ignore stop failures on an already-stopped source.
+      }
+    }
+    if (playback.url) URL.revokeObjectURL(playback.url);
     if (invokeEnd) playback.onEnd?.();
   }
 
@@ -149,6 +212,48 @@ export class SpeechService {
     });
   }
 
+  private async playViaAudioContext(
+    blob: Blob,
+    onStart: (() => void) | undefined,
+    onEnd: (() => void) | undefined,
+    seq: number
+  ): Promise<boolean> {
+    if (typeof window === 'undefined') return false;
+    try {
+      if (!this.audioCtx) {
+        const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext;
+        if (!AudioCtxClass) return false;
+        this.audioCtx = new AudioCtxClass();
+      }
+      if (this.audioCtx.state === 'suspended') {
+        await this.audioCtx.resume();
+      }
+      if (this.audioCtx.state !== 'running') return false;
+      const arrayBuffer = await blob.arrayBuffer();
+      if (seq !== this.speechSeq) return true;
+      const audioBuffer = await this.audioCtx.decodeAudioData(arrayBuffer.slice(0));
+      if (seq !== this.speechSeq) return true;
+
+      const source = this.audioCtx.createBufferSource();
+      source.buffer = audioBuffer;
+      source.connect(this.audioCtx.destination);
+      const playback: ActivePlayback = { source, onEnd, finished: false };
+      this.activePlayback = playback;
+
+      source.onended = () => {
+        if (playback.finished) return;
+        playback.finished = true;
+        if (this.activePlayback === playback) this.activePlayback = null;
+        if (onEnd) onEnd();
+      };
+      if (onStart) onStart();
+      source.start(0);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private playServerAudio(
     blob: Blob,
     onStart: (() => void) | undefined,
@@ -156,7 +261,10 @@ export class SpeechService {
     seq: number
   ): void {
     const url = URL.createObjectURL(blob);
-    const audio = new Audio(url);
+    const audio = this.sharedAudio ?? new Audio();
+    this.sharedAudio = audio;
+    audio.muted = false;
+    audio.src = url;
     const playback: ActivePlayback = { audio, url, onEnd, finished: false };
     this.activePlayback = playback;
 
@@ -168,14 +276,22 @@ export class SpeechService {
       if (seq !== this.speechSeq) return;
       const errName = error && typeof error === 'object' && 'name' in error ? String((error as any).name) : '';
       if (errName === 'NotAllowedError') {
-        this.notify('Autoplay was blocked by your browser. Click the Listen button to hear the AI voice.');
-      } else if (errName !== 'AbortError') {
+        void this.playViaAudioContext(blob, onStart, onEnd, seq).then(played => {
+          if (!played && seq === this.speechSeq) {
+            this.notify('Autoplay was blocked by your browser. Click the Listen button to hear the AI voice.');
+            if (onEnd) onEnd();
+          }
+        });
+        return;
+      }
+      if (errName !== 'AbortError') {
         this.notify('AI voice audio could not be played. Click the Listen button to try again.');
       }
       if (onEnd) onEnd();
     };
 
     audio.onplaying = () => {
+      this.audioUnlocked = true;
       if (this.activePlayback === playback && !playback.finished && onStart) onStart();
     };
     audio.onended = () => {

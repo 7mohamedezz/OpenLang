@@ -59,12 +59,12 @@ interface SettingsProfileViewProps {
 }
 
 const CEFR_LEVELS_INFO: Record<CEFR, { name: string; color: string; desc: string }> = {
-  A1: { name: 'Beginner', color: '#4f6b55', desc: 'Basic greetings, numbers, ordering food & daily phrases' },
-  A2: { name: 'Elementary', color: '#3d6470', desc: 'Past events, asking directions, travel stories & shopping' },
-  B1: { name: 'Intermediate', color: '#2c4a6b', desc: 'Workplace situations, opinions, expressing hopes & dreams' },
-  B2: { name: 'Upper-Intermediate', color: '#4a4570', desc: 'Complex debates, abstract thoughts, spontaneous discussions' },
-  C1: { name: 'Advanced', color: '#7a3b4d', desc: 'Executive meetings, idiomatic expressions, academic analysis' },
-  C2: { name: 'Mastery', color: '#8a6a2f', desc: 'Native-level fluency, subtle humor, irony & philosophical depth' },
+  A1: { name: 'Beginner', color: 'var(--level-a1)', desc: 'Basic greetings, numbers, ordering food & daily phrases' },
+  A2: { name: 'Elementary', color: 'var(--level-a2)', desc: 'Past events, asking directions, travel stories & shopping' },
+  B1: { name: 'Intermediate', color: 'var(--level-b1)', desc: 'Workplace situations, opinions, expressing hopes & dreams' },
+  B2: { name: 'Upper-Intermediate', color: 'var(--level-b2)', desc: 'Complex debates, abstract thoughts, spontaneous discussions' },
+  C1: { name: 'Advanced', color: 'var(--level-c1)', desc: 'Executive meetings, idiomatic expressions, academic analysis' },
+  C2: { name: 'Mastery', color: 'var(--level-c2)', desc: 'Native-level fluency, subtle humor, irony & philosophical depth' },
 };
 
 const AVATAR_OPTIONS = [
@@ -340,9 +340,9 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 {settings.userName || 'Alex Morgan'}
               </h1>
               <span className="badge-level" style={{
-                backgroundColor: `${currentLevelInfo.color}25`,
+                backgroundColor: `color-mix(in srgb, ${currentLevelInfo.color} 15%, transparent)`,
                 color: currentLevelInfo.color,
-                border: `1px solid ${currentLevelInfo.color}50`
+                border: `1px solid color-mix(in srgb, ${currentLevelInfo.color} 45%, transparent)`
               }}>
                 {progress?.cefrLevel || 'A1'} • {currentLevelInfo.name}
               </span>
@@ -624,7 +624,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                         style={{
                           padding: '10px 4px',
                           borderRadius: 2,
-                          background: isSelected ? `${info.color}30` : 'var(--paper-2)',
+                          background: isSelected ? `color-mix(in srgb, ${info.color} 20%, transparent)` : 'var(--paper-2)',
                           border: isSelected ? `2px solid ${info.color}` : '1px solid var(--border-subtle)',
                           color: isSelected ? info.color : 'var(--text-secondary)',
                           fontWeight: 600,
@@ -642,8 +642,8 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 <div style={{
                   padding: '12px 16px',
                   borderRadius: 2,
-                  background: `${currentLevelInfo.color}15`,
-                  border: `1px solid ${currentLevelInfo.color}30`,
+                  background: `color-mix(in srgb, ${currentLevelInfo.color} 12%, transparent)`,
+                  border: `1px solid color-mix(in srgb, ${currentLevelInfo.color} 35%, transparent)`,
                   fontSize: '0.84rem',
                   lineHeight: 1.5,
                   color: 'var(--ink-2)'
@@ -1292,7 +1292,11 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: 16 }}>
               {/* Auto Speak Toggle */}
               <div
-                onClick={() => setSettings(s => ({ ...s, autoPlayVoice: !s.autoPlayVoice }))}
+                onClick={() => setSettings(s => {
+                  const next = { ...s, autoPlayVoice: !s.autoPlayVoice };
+                  speechService.applySettings(next);
+                  return next;
+                })}
                 style={{
                   padding: '16px',
                   borderRadius: 2,
@@ -1306,7 +1310,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               >
                 <div>
                   <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--ink)' }}>Auto-Speak AI Responses</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Automatically reads replies using TTS</div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Automatically plays replies when an AI voice model is connected (or via browser voice)</div>
                 </div>
                 <div style={{
                   width: 22,

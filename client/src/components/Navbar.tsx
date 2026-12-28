@@ -12,7 +12,9 @@ import {
   Bookmark, 
   AlertCircle,
   Repeat,
-  User
+  User,
+  Moon,
+  Sun
 } from 'lucide-react';
 import { CEFR, IEnrollment, ILanguage } from '../types';
 import { levelColor } from '../theme';
@@ -25,6 +27,8 @@ interface NavbarProps {
   activeLanguage: string;
   dueCount?: number;
   supportsModes?: boolean;
+  theme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
   onSelectLanguage: (code: string) => void;
   onSelectLevel: (lvl: CEFR) => void;
 }
@@ -63,6 +67,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   activeLanguage,
   dueCount = 0,
   supportsModes = true,
+  theme = 'light',
+  onToggleTheme,
   onSelectLanguage,
   onSelectLevel
 }) => {
@@ -129,6 +135,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Flame size={12} aria-hidden="true" /> {progress?.streakDays ?? 1} {progress?.streakDays === 1 ? 'day' : 'days'}
               </dd>
             </dl>
+
+            {onToggleTheme && (
+              <div className="masthead-level" style={{ gridColumn: 'auto' }}>
+                <button
+                  type="button"
+                  onClick={onToggleTheme}
+                  className="btn-secondary"
+                  aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                  title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                  style={{ padding: '6px 9px', fontSize: '0.78rem' }}
+                >
+                  {theme === 'dark' ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
+                  {theme === 'dark' ? 'Light' : 'Dark'}
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

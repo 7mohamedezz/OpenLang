@@ -105,6 +105,7 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
   const handleSend = async (textToSend?: string) => {
     const text = (textToSend || inputValue).trim();
     if (!text || isLoading || !activeDebate) return;
+    speechService.unlockAudio();
 
     setInputValue('');
     setRequestError('');

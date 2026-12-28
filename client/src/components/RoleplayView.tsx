@@ -104,6 +104,7 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
   const handleSend = async (textToSend?: string) => {
     const text = (textToSend || inputValue).trim();
     if (!text || isLoading || !activeScenario) return;
+    speechService.unlockAudio();
 
     setInputValue('');
     setRequestError('');

@@ -95,6 +95,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const handleSendMessage = async (textToSend?: string) => {
     const text = (textToSend || inputValue).trim();
     if (!text || isLoading) return;
+    speechService.unlockAudio();
 
     setInputValue('');
     setRequestError('');

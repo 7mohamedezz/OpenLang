@@ -69,6 +69,23 @@ export const App: React.FC = () => {
   const [loadError, setLoadError] = useState('');
   const [voiceNotice, setVoiceNotice] = useState('');
   const voiceNoticeTimer = useRef<number | undefined>(undefined);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    if (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark') return 'dark';
+    return 'light';
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem('openlang.theme', theme);
+    } catch {
+      // Ignore storage failures.
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#161816' : '#b23a2e');
+  }, [theme]);
+
+  const toggleTheme = () => setTheme(current => (current === 'dark' ? 'light' : 'dark'));
 
   // Modes Data
   const [scenarios, setScenarios] = useState<IRoleplayScenario[]>([]);
@@ -241,6 +258,8 @@ export const App: React.FC = () => {
         activeLanguage={activeLanguage}
         dueCount={dueCount}
         supportsModes={supportsModes}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onSelectLanguage={handleLanguageChange}
         onSelectLevel={handleLevelChange}
       />

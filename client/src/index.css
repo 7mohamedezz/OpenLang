@@ -2,6 +2,7 @@
    Ink on paper, one correction-red accent, rules instead of cards. */
 
 :root {
+  color-scheme: light;
   --font-display: 'Spectral', Georgia, 'Times New Roman', serif;
   --font-sans: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
@@ -33,6 +34,18 @@
   --gold: #765a26;
   --gold-wash: rgba(118, 90, 38, 0.1);
 
+  /* CEFR levels */
+  --level-a1: #4f6b55;
+  --level-a2: #3d6470;
+  --level-b1: #2c4a6b;
+  --level-b2: #4a4570;
+  --level-c1: #7a3b4d;
+  --level-c2: #765a26;
+
+  --surface-hover-bg: #fbfcf8;
+  --card-hover-shadow: 0 10px 24px rgba(25, 28, 25, 0.08);
+  --btn-hover-shadow: 0 5px 12px rgba(25, 28, 25, 0.14);
+
   /* Legacy aliases — components still reference these names */
   --bg-primary: var(--paper);
   --bg-secondary: var(--paper-2);
@@ -63,6 +76,49 @@
   --radius-full: 9999px;
   --shadow-card: none;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Dark editorial charcoal paper */
+  --paper: #161816;
+  --paper-2: #1e211e;
+  --paper-3: #272b27;
+  --paper-raised: #1c1f1c;
+
+  /* Soft off-white ink */
+  --ink: #eceee7;
+  --ink-2: #c9cdc3;
+  --ink-3: #9da397;
+  --ink-4: #767d71;
+
+  /* Rules */
+  --rule: #323732;
+  --rule-strong: #4c534b;
+
+  /* Accents — tuned for contrast on dark charcoal */
+  --accent: #d95a4c;
+  --accent-ink: #f08478;
+  --accent-wash: rgba(217, 90, 76, 0.16);
+  --blue: #7aa3cf;
+  --blue-wash: rgba(122, 163, 207, 0.15);
+  --green: #72b388;
+  --green-wash: rgba(114, 179, 136, 0.16);
+  --gold: #d6b267;
+  --gold-wash: rgba(214, 178, 103, 0.15);
+
+  /* CEFR levels */
+  --level-a1: #7cb588;
+  --level-a2: #6fb2c4;
+  --level-b1: #7aa3cf;
+  --level-b2: #9d96d1;
+  --level-c1: #d48199;
+  --level-c2: #d6b267;
+
+  --surface-hover-bg: #232723;
+  --card-hover-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
+  --btn-hover-shadow: 0 5px 14px rgba(0, 0, 0, 0.42);
 }
 
 * {
@@ -140,7 +196,7 @@ a {
   background: var(--paper-2);
   border-color: var(--ink-3);
   transform: translateY(-3px);
-  box-shadow: 0 10px 24px rgba(25, 28, 25, 0.08);
+  box-shadow: var(--card-hover-shadow);
 }
 
 /* ---------- Typography helpers ---------- */
@@ -235,7 +291,7 @@ a {
   border-color: var(--accent);
   color: #fff;
   transform: translateY(-2px);
-  box-shadow: 0 5px 12px rgba(25, 28, 25, 0.14);
+  box-shadow: var(--btn-hover-shadow);
 }
 
 .btn-secondary {
@@ -280,8 +336,13 @@ input, select, textarea {
 }
 
 input:hover, select:hover, textarea:hover {
-  background: #fbfcf8;
+  background: var(--surface-hover-bg);
   border-color: var(--ink-3);
+}
+
+option {
+  background: var(--paper-raised);
+  color: var(--ink);
 }
 
 input::placeholder,
