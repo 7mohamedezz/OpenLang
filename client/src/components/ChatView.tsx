@@ -13,7 +13,7 @@ import {
   ArrowRight,
   RotateCcw
 } from 'lucide-react';
-import { IChatMessage, ILesson, CEFR } from '../types';
+import { IChatMessage, ILesson, CEFR, IEnrollment } from '../types';
 import { sendChatMessage, addVocab, fetchThread, saveThread, clearThread } from '../services/api';
 import { speechService } from '../services/speech';
 
@@ -24,6 +24,7 @@ interface ChatViewProps {
   languageName: string;
   onLessonCompleted?: (lessonId: string) => void;
   onLessonClosed?: () => void;
+  onProgressUpdate?: (progress: Partial<IEnrollment>) => void;
   onRefreshProgress?: () => void;
   onOpenSettings?: () => void;
 }
@@ -35,6 +36,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   languageName,
   onLessonCompleted,
   onLessonClosed,
+  onProgressUpdate,
   onRefreshProgress,
   onOpenSettings
 }) => {
@@ -153,7 +155,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
         () => setIsSpeaking(false)
       );
 
-      if (onRefreshProgress) {
+      if (response.userProgress && onProgressUpdate) {
+        onProgressUpdate(response.userProgress);
+      } else if (onRefreshProgress) {
         onRefreshProgress();
       }
     } catch (err: any) {
@@ -188,13 +192,16 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   const handleSaveVocab = async (word: string, definition: string) => {
     try {
-      await addVocab({
+      const { progress } = await addVocab({
         language,
         word,
         definition,
         cefrLevel: currentLevel,
         exampleSentence: `Saved from chat session`
       });
+      if (progress && onProgressUpdate) {
+        onProgressUpdate(progress);
+      }
       speechService.playAudioChime('success');
       setSavedWords(prev => new Set(prev).add(word));
     } catch (e) {

@@ -238,6 +238,29 @@ export const App: React.FC = () => {
     }
   };
 
+  const applyProgressUpdate = (update: Partial<IEnrollment>) => {
+    setProgress(prev => {
+      if (prev) return { ...prev, ...update };
+      if (
+        typeof update.userId === 'string' &&
+        typeof update.language === 'string' &&
+        Array.isArray(update.completedLessons)
+      ) {
+        return update as IEnrollment;
+      }
+      return prev;
+    });
+  };
+
+  const refreshProgress = async () => {
+    try {
+      const progressData = await fetchProgress(activeLanguage);
+      setProgress(progressData);
+    } catch (err) {
+      console.error('Failed to refresh progress:', err);
+    }
+  };
+
   const refreshDueCount = async () => {
     try {
       const reviewData = await fetchReview(activeLanguage);
@@ -330,7 +353,8 @@ export const App: React.FC = () => {
             languageName={languageName}
             onLessonCompleted={handleLessonCompleted}
             onLessonClosed={() => setSelectedLesson(null)}
-            onRefreshProgress={loadInitialData}
+            onProgressUpdate={applyProgressUpdate}
+            onRefreshProgress={refreshProgress}
             onOpenSettings={() => setActiveTab('settings')}
           />
         )}
@@ -340,7 +364,8 @@ export const App: React.FC = () => {
             scenarios={scenarios}
             currentLevel={progress?.cefrLevel || 'A1'}
             language={activeLanguage}
-            onRefreshProgress={loadInitialData}
+            onProgressUpdate={applyProgressUpdate}
+            onRefreshProgress={refreshProgress}
             onOpenSettings={() => setActiveTab('settings')}
           />
         )}
@@ -350,7 +375,8 @@ export const App: React.FC = () => {
             characters={characters}
             currentLevel={progress?.cefrLevel || 'A1'}
             language={activeLanguage}
-            onRefreshProgress={loadInitialData}
+            onProgressUpdate={applyProgressUpdate}
+            onRefreshProgress={refreshProgress}
             onOpenSettings={() => setActiveTab('settings')}
           />
         )}
@@ -360,7 +386,8 @@ export const App: React.FC = () => {
             debates={debates}
             currentLevel={progress?.cefrLevel || 'A1'}
             language={activeLanguage}
-            onRefreshProgress={loadInitialData}
+            onProgressUpdate={applyProgressUpdate}
+            onRefreshProgress={refreshProgress}
             onOpenSettings={() => setActiveTab('settings')}
           />
         )}
@@ -369,7 +396,8 @@ export const App: React.FC = () => {
           <CallView
             contacts={callContacts}
             currentLevel={progress?.cefrLevel || 'A1'}
-            onRefreshProgress={loadInitialData}
+            onProgressUpdate={applyProgressUpdate}
+            onRefreshProgress={refreshProgress}
             onOpenSettings={() => setActiveTab('settings')}
           />
         )}
@@ -387,7 +415,8 @@ export const App: React.FC = () => {
           <VocabBankView
             currentLevel={progress?.cefrLevel || 'A1'}
             language={activeLanguage}
-            onRefreshProgress={loadInitialData}
+            onProgressUpdate={applyProgressUpdate}
+            onRefreshProgress={refreshProgress}
           />
         )}
 

@@ -11,7 +11,7 @@ import {
   MessageCircle,
   RotateCcw
 } from 'lucide-react';
-import { IRoleplayScenario, IChatMessage, CEFR, IThreadSummary } from '../types';
+import { IRoleplayScenario, IChatMessage, CEFR, IThreadSummary, IEnrollment } from '../types';
 import { getErrorMessage, sendChatMessage, fetchThread, fetchThreadSummaries, saveThread, clearThread } from '../services/api';
 import { speechService } from '../services/speech';
 import { IconFromName } from './IconFromName';
@@ -20,6 +20,7 @@ interface RoleplayViewProps {
   scenarios: IRoleplayScenario[];
   currentLevel: CEFR;
   language: string;
+  onProgressUpdate?: (progress: Partial<IEnrollment>) => void;
   onRefreshProgress?: () => void;
   onOpenSettings?: () => void;
 }
@@ -28,6 +29,7 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
   scenarios,
   currentLevel,
   language,
+  onProgressUpdate,
   onRefreshProgress,
   onOpenSettings
 }) => {
@@ -161,7 +163,11 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
 
       speechService.speakAuto(response.reply);
 
-      if (onRefreshProgress) onRefreshProgress();
+      if (response.userProgress && onProgressUpdate) {
+        onProgressUpdate(response.userProgress);
+      } else if (onRefreshProgress) {
+        onRefreshProgress();
+      }
     } catch (e) {
       console.error(e);
       setRequestError(getErrorMessage(e, 'No reply from the AI provider. Check your AI settings and try again.'));

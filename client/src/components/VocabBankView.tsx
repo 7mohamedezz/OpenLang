@@ -7,19 +7,21 @@ import {
   CheckCircle2, 
   Search
 } from 'lucide-react';
-import { IVocabItem, CEFR } from '../types';
+import { IVocabItem, CEFR, IEnrollment } from '../types';
 import { fetchVocab, addVocab, updateVocabMastery, deleteVocab } from '../services/api';
 import { speechService } from '../services/speech';
 
 interface VocabBankViewProps {
   currentLevel: CEFR;
   language: string;
+  onProgressUpdate?: (progress: Partial<IEnrollment>) => void;
   onRefreshProgress?: () => void;
 }
 
 export const VocabBankView: React.FC<VocabBankViewProps> = ({
   currentLevel,
   language,
+  onProgressUpdate,
   onRefreshProgress
 }) => {
   const [items, setItems] = useState<IVocabItem[]>([]);
@@ -62,7 +64,6 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
     try {
       await updateVocabMastery(id, next);
       setItems(prev => prev.map(i => i._id === id ? { ...i, masteryLevel: next } : i));
-      if (onRefreshProgress) onRefreshProgress();
     } catch (e) {
       console.error(e);
     }
@@ -82,19 +83,26 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
     if (!newWord.trim() || !newDef.trim()) return;
 
     try {
-      const item = await addVocab({
+      const { item, progress } = await addVocab({
         language,
         word: newWord.trim(),
         definition: newDef.trim(),
         exampleSentence: newEx.trim(),
         cefrLevel: currentLevel
       });
-      setItems(prev => [item, ...prev]);
+      const alreadyInList = items.some(i => i._id === item._id);
+      if (!alreadyInList) {
+        setItems(prev => [item, ...prev]);
+      }
       setNewWord('');
       setNewDef('');
       setNewEx('');
       setShowAddModal(false);
-      if (onRefreshProgress) onRefreshProgress();
+      if (progress && onProgressUpdate) {
+        onProgressUpdate(progress);
+      } else if (!alreadyInList && onRefreshProgress) {
+        onRefreshProgress();
+      }
     } catch (e) {
       console.error(e);
     }

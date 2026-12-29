@@ -8,7 +8,7 @@ import {
   VolumeX, 
   Award
 } from 'lucide-react';
-import { ICallContact, CEFR } from '../types';
+import { ICallContact, CEFR, IEnrollment } from '../types';
 import { getErrorMessage, sendChatMessage } from '../services/api';
 import { speechService } from '../services/speech';
 import { IconFromName } from './IconFromName';
@@ -16,6 +16,7 @@ import { IconFromName } from './IconFromName';
 interface CallViewProps {
   contacts: ICallContact[];
   currentLevel: CEFR;
+  onProgressUpdate?: (progress: Partial<IEnrollment>) => void;
   onRefreshProgress?: () => void;
   onOpenSettings?: () => void;
 }
@@ -23,6 +24,7 @@ interface CallViewProps {
 export const CallView: React.FC<CallViewProps> = ({
   contacts,
   currentLevel,
+  onProgressUpdate,
   onRefreshProgress,
   onOpenSettings
 }) => {
@@ -38,6 +40,7 @@ export const CallView: React.FC<CallViewProps> = ({
   const timerRef = useRef<any>(null);
   const isCallActive = useRef(false);
   const isMutedRef = useRef(false);
+  const needsProgressRefreshRef = useRef(false);
 
   useEffect(() => {
     if (callState === 'connected') {
@@ -60,6 +63,7 @@ export const CallView: React.FC<CallViewProps> = ({
     setCallError('');
     isCallActive.current = true;
     isMutedRef.current = false;
+    needsProgressRefreshRef.current = false;
     setIsMuted(false);
 
     setTimeout(() => {
@@ -107,6 +111,12 @@ export const CallView: React.FC<CallViewProps> = ({
         contextId: contact.id
       });
 
+      if (response.userProgress && onProgressUpdate) {
+        onProgressUpdate(response.userProgress);
+      } else {
+        needsProgressRefreshRef.current = true;
+      }
+
       if (!isCallActive.current) return;
       setTranscriptLog(prev => [...prev, { speaker: contact.name, text: response.reply }]);
       setIsPartnerSpeaking(true);
@@ -134,7 +144,10 @@ export const CallView: React.FC<CallViewProps> = ({
     speechService.stopListening();
     speechService.stopSpeaking();
     setCallState('ended');
-    if (onRefreshProgress) onRefreshProgress();
+    if (needsProgressRefreshRef.current && onRefreshProgress) {
+      needsProgressRefreshRef.current = false;
+      onRefreshProgress();
+    }
   };
 
   const toggleMute = () => {

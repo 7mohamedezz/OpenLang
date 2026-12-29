@@ -198,7 +198,13 @@ export async function sendChatMessage(params: {
   betterAlternatives: string[];
   suggestedStarters: string[];
   vocabularyHighlights: { word: string; definition: string; level: string }[];
-  userProgress: { xp: number; cefrLevel: CEFR; streakDays: number };
+  userProgress?: {
+    xp: number;
+    cefrLevel: CEFR;
+    streakDays: number;
+    speakingMinutes?: number;
+    lastActiveDate?: string;
+  };
 }> {
   const res = await apiFetch('/chat', {
     method: 'POST',
@@ -221,13 +227,13 @@ export async function addVocab(item: {
   translation?: string;
   exampleSentence?: string;
   cefrLevel?: string;
-}): Promise<IVocabItem> {
+}): Promise<{ item: IVocabItem; progress?: IEnrollment }> {
   const res = await apiFetch('/vocab', {
     method: 'POST',
     body: JSON.stringify(item)
   });
   const data = await readJson<any>(res, 'Failed to save word');
-  return data.item;
+  return { item: data.item, progress: data.progress };
 }
 
 export async function updateVocabMastery(id: string, masteryLevel: 'learning' | 'reviewing' | 'mastered'): Promise<IVocabItem> {

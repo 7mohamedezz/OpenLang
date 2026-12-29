@@ -584,7 +584,9 @@ apiRouter.post('/chat', handle(async (req, res) => {
       userProgress: {
         xp: enrollment.xp,
         cefrLevel: enrollment.cefrLevel,
-        streakDays: enrollment.streakDays
+        streakDays: enrollment.streakDays,
+        speakingMinutes: enrollment.speakingMinutes,
+        lastActiveDate: enrollment.lastActiveDate
       }
     }
   });
@@ -641,7 +643,7 @@ apiRouter.post('/vocab', handle(async (req, res) => {
   enrollment.wordsLearned += 1;
   touchStreak(enrollment);
   await enrollment.save();
-  res.json({ success: true, item });
+  res.json({ success: true, item, progress: enrollment });
 }));
 
 apiRouter.patch('/vocab/:id/mastery', handle(async (req, res) => {
