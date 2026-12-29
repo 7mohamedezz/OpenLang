@@ -11,7 +11,7 @@ import {
   MessageCircle,
   RotateCcw
 } from 'lucide-react';
-import { IRoleplayScenario, IChatMessage, CEFR, IThreadSummary } from '../types';
+import { IRoleplayScenario, IChatMessage, CEFR, IThreadSummary, IEnrollment } from '../types';
 import { getErrorMessage, sendChatMessage, fetchThread, fetchThreadSummaries, saveThread, clearThread } from '../services/api';
 import { speechService } from '../services/speech';
 import { IconFromName } from './IconFromName';
@@ -21,7 +21,7 @@ interface RoleplayViewProps {
   scenarios: IRoleplayScenario[];
   currentLevel: CEFR;
   language: string;
-  onRefreshProgress?: () => void;
+  onProgressUpdate?: (progress: IEnrollment) => void;
   onOpenSettings?: () => void;
 }
 
@@ -29,7 +29,7 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
   scenarios,
   currentLevel,
   language,
-  onRefreshProgress,
+  onProgressUpdate,
   onOpenSettings
 }) => {
   const [activeScenario, setActiveScenario] = useState<IRoleplayScenario | null>(null);
@@ -171,7 +171,7 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
 
       speechService.speakAuto(response.reply);
 
-      if (onRefreshProgress) onRefreshProgress();
+      if (response.progress) onProgressUpdate?.(response.progress);
     } catch (e) {
       console.error(e);
       setMessages(prev => prev.filter(m => m.id !== userMsg.id));

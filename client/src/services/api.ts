@@ -3,6 +3,7 @@ import {
   IEnrollment,
   ILanguage,
   INativeLanguage,
+  IBootstrapResponse,
   ILesson,
   IRoleplayScenario,
   ICharacter,
@@ -65,6 +66,29 @@ export function getErrorMessage(error: unknown, fallback: string): string {
     return 'Could not reach the local server. Check that it is running and try again.';
   }
   return message;
+}
+
+export async function fetchBootstrap(lang?: string): Promise<IBootstrapResponse> {
+  const query = lang ? `?lang=${encodeURIComponent(lang)}` : '';
+  const res = await apiFetch(`/bootstrap${query}`);
+  const data = await readJson<any>(res, 'Failed to load learning session');
+  return {
+    activeLanguage: data.activeLanguage,
+    languages: data.languages || [],
+    nativeLanguages: data.nativeLanguages || [],
+    settings: data.settings,
+    progress: data.progress,
+    modes: data.modes || {
+      supported: false,
+      scenarios: [],
+      characters: [],
+      debates: [],
+      callContacts: [],
+      sentenceExercises: []
+    },
+    dueCount: data.dueCount || 0,
+    solvedExerciseIds: data.solvedExerciseIds || []
+  };
 }
 
 export async function fetchLanguages(): Promise<{
@@ -206,13 +230,17 @@ export async function sendChatMessage(params: {
   suggestedStarters: string[];
   vocabularyHighlights: { word: string; definition: string; level: string }[];
   userProgress: { xp: number; cefrLevel: CEFR; streakDays: number };
+  progress?: IEnrollment;
 }> {
   const res = await apiFetch('/chat', {
     method: 'POST',
     body: JSON.stringify(params)
   });
   const data = await readJson<any>(res, 'Failed to communicate with AI tutor');
-  return data.data;
+  return {
+    ...data.data,
+    progress: data.progress ?? data.data?.progress
+  };
 }
 
 export async function fetchVocab(language: string): Promise<IVocabItem[]> {
@@ -228,13 +256,13 @@ export async function addVocab(item: {
   translation?: string;
   exampleSentence?: string;
   cefrLevel?: string;
-}): Promise<IVocabItem> {
+}): Promise<{ item: IVocabItem; progress?: IEnrollment }> {
   const res = await apiFetch('/vocab', {
     method: 'POST',
     body: JSON.stringify(item)
   });
   const data = await readJson<any>(res, 'Failed to save word');
-  return data.item;
+  return { item: data.item, progress: data.progress };
 }
 
 export async function updateVocabMastery(id: string, masteryLevel: 'learning' | 'reviewing' | 'mastered'): Promise<IVocabItem> {

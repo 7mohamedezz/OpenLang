@@ -295,3 +295,23 @@ export interface ISettings {
   speechInputMode: 'voice' | 'text';
   dailyGoalMinutes: number;
 }
+
+export interface IBootstrapModes {
+  supported: boolean;
+  scenarios: IRoleplayScenario[];
+  characters: ICharacter[];
+  debates: IDebateTopic[];
+  callContacts: ICallContact[];
+  sentenceExercises: ISentenceExercise[];
+}
+
+export interface IBootstrapResponse {
+  activeLanguage: string;
+  languages: ILanguage[];
+  nativeLanguages: INativeLanguage[];
+  settings: ISettings;
+  progress: IEnrollment;
+  modes: IBootstrapModes;
+  dueCount: number;
+  solvedExerciseIds: string[];
+}
