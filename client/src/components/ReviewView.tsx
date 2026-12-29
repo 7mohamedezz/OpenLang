@@ -110,25 +110,34 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
   }
 
   if (!current) {
+    const remainingDue = Math.max(0, dueTotal - items.length);
     return (
       <div className="page page--narrow">
         <div className="page-head">
           <div>
             <div className="kicker">Review{trackedCount > 0 ? ` · ${trackedCount} ${trackedCount === 1 ? 'word' : 'words'} in memory` : ''}</div>
-            <h1 className="page-title">Nothing due</h1>
+            <h1 className="page-title">{remainingDue > 0 ? 'Batch complete' : 'Nothing due'}</h1>
             <p className="page-lede">
-              {items.length > 0
-                ? `You cleared ${items.length} ${items.length === 1 ? 'card' : 'cards'} (${goodCount} recalled). Come back when more words are due.`
-                : trackedCount > 0
-                  ? 'All tracked words are scheduled for later. Your tutor still remembers them during conversations.'
-                  : 'Add words from a lesson’s vocabulary step, save them during AI chats, or add custom words in your vocabulary bank to practise them here.'}
+              {items.length > 0 && remainingDue > 0
+                ? `You cleared ${items.length} ${items.length === 1 ? 'card' : 'cards'} (${goodCount} recalled). ${remainingDue} more ${remainingDue === 1 ? 'word is' : 'words are'} still due.`
+                : items.length > 0
+                  ? `You cleared ${items.length} ${items.length === 1 ? 'card' : 'cards'} (${goodCount} recalled). Come back when more words are due.`
+                  : trackedCount > 0
+                    ? 'All tracked words are scheduled for later. Your tutor still remembers them during conversations.'
+                    : 'Add words from a lesson’s vocabulary step, save them during AI chats, or add custom words in your vocabulary bank to practise them here.'}
             </p>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <button type="button" className="btn-primary" onClick={onGoToRoadmap}>
-            Go to lessons <ArrowRight size={15} aria-hidden="true" />
-          </button>
+          {remainingDue > 0 ? (
+            <button type="button" className="btn-primary" onClick={load}>
+              Review next batch <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          ) : (
+            <button type="button" className="btn-primary" onClick={onGoToRoadmap}>
+              Go to lessons <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          )}
           {onGoToVocab && (
             <button type="button" className="btn-secondary" onClick={onGoToVocab}>
               Open vocabulary bank

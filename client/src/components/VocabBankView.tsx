@@ -28,7 +28,6 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
   onOpenReview
 }) => {
   const [items, setItems] = useState<IVocabItem[]>([]);
-  const [savedDueCount, setSavedDueCount] = useState(0);
   const [filterLevel, setFilterLevel] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -36,11 +35,12 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
   const [newDef, setNewDef] = useState('');
   const [newEx, setNewEx] = useState('');
 
+  const savedDueCount = items.filter(item => item.isDue).length;
+
   const loadVocab = async () => {
     try {
       const data = await fetchVocabBank(language);
       setItems(data.items);
-      setSavedDueCount(data.dueCount);
     } catch (e) {
       console.error(e);
     }
@@ -67,8 +67,9 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
     };
     const next = nextMap[current];
     try {
-      await updateVocabMastery(id, next);
-      setItems(prev => prev.map(i => i._id === id ? { ...i, masteryLevel: next } : i));
+      const updated = await updateVocabMastery(id, next);
+      setItems(prev => prev.map(i => i._id === id ? { ...i, ...updated } : i));
+      if (onReviewUpdated) onReviewUpdated();
       if (onRefreshProgress) onRefreshProgress();
     } catch (e) {
       console.error(e);
@@ -76,13 +77,9 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
   };
 
   const handleDelete = async (id: string) => {
-    const target = items.find(i => i._id === id);
     try {
       await deleteVocab(id);
       setItems(prev => prev.filter(i => i._id !== id));
-      if (target?.isDue) {
-        setSavedDueCount(prev => Math.max(0, prev - 1));
-      }
       if (onReviewUpdated) onReviewUpdated();
     } catch (e) {
       console.error(e);
@@ -101,13 +98,11 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
         exampleSentence: newEx.trim(),
         cefrLevel: currentLevel
       });
-      const alreadyExisted = items.some(i => i._id === item._id);
       setItems(prev => (
-        alreadyExisted ? prev.map(i => i._id === item._id ? item : i) : [item, ...prev]
+        prev.some(i => i._id === item._id)
+          ? prev.map(i => i._id === item._id ? item : i)
+          : [item, ...prev]
       ));
-      if (!alreadyExisted && item.isDue) {
-        setSavedDueCount(prev => prev + 1);
-      }
       setNewWord('');
       setNewDef('');
       setNewEx('');

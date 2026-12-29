@@ -60,19 +60,22 @@ export async function getLearnerMemorySummary(userId: string, language: string):
       source: item.source as 'user' | 'auto',
       createdAt: item.createdAt
     })),
-    weakReviewWords: weakProgress.map(item => {
-      const savedId = parseSavedVocabItemId(item.itemId);
-      const term = savedId
-        ? (savedWordMap.get(savedId) ?? item.itemId)
-        : (lookup.get(item.itemId)?.term ?? item.itemId);
-      return {
-        itemId: item.itemId,
-        term,
-        strength: item.strength,
-        attempts: item.attempts,
-        correct: item.correct
-      };
-    }),
+    weakReviewWords: weakProgress
+      .map(item => {
+        const savedId = parseSavedVocabItemId(item.itemId);
+        if (savedId && !savedWordMap.has(savedId)) return null;
+        const term = savedId
+          ? savedWordMap.get(savedId)!
+          : (lookup.get(item.itemId)?.term ?? item.itemId);
+        return {
+          itemId: item.itemId,
+          term,
+          strength: item.strength,
+          attempts: item.attempts,
+          correct: item.correct
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null),
     learningVocab: learningVocab.map(item => ({
       word: item.word,
       definition: item.definition,

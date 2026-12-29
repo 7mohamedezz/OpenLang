@@ -9,6 +9,7 @@ import { VocabItem } from '../models/VocabItem';
 import { ItemProgress } from '../models/ItemProgress';
 import { getCourse } from '../content';
 import { savedVocabItemId } from '../services/srs';
+import { getLearnerMemorySummary } from '../services/memoryService';
 
 let mongo: MongoMemoryServer;
 let server: http.Server;
@@ -234,4 +235,67 @@ test('DELETE /api/vocab/:id removes linked ItemProgress so no orphaned review ca
   assert.equal(review.data.dueCount, 0);
   assert.equal(review.data.trackedCount, 0);
   assert.equal(review.data.items.length, 0);
+});
+
+test('PATCH /api/vocab/:id/mastery returns SRS metadata when moving a mastered word back to learning', async () => {
+  const mastered = await VocabItem.create({
+    userId: USER_ID,
+    language: 'en',
+    word: 'lucid',
+    definition: 'expressed clearly',
+    masteryLevel: 'mastered'
+  });
+
+  const updated = await api(`/vocab/${mastered._id}/mastery`, {
+    method: 'PATCH',
+    body: JSON.stringify({ masteryLevel: 'learning' })
+  });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.data.item.masteryLevel, 'learning');
+  assert.equal(updated.data.item.isDue, true);
+  assert.equal(updated.data.item.strength, 0);
+  assert.ok(updated.data.item.dueAt);
+
+  const review = await api('/progress/en/review');
+  assert.equal(review.status, 200);
+  assert.equal(review.data.dueCount, 1);
+  assert.equal(review.data.items[0].term, 'lucid');
+});
+
+test('getLearnerMemorySummary resolves saved words and omits orphaned saved:<id> progress entries', async () => {
+  const valid = await VocabItem.create({
+    userId: USER_ID,
+    language: 'en',
+    word: 'candid',
+    definition: 'truthful and straightforward',
+    masteryLevel: 'learning'
+  });
+  const orphanId = new mongoose.Types.ObjectId().toString();
+
+  await ItemProgress.create([
+    {
+      userId: USER_ID,
+      language: 'en',
+      kind: 'vocab',
+      itemId: savedVocabItemId(String(valid._id)),
+      strength: 0.1,
+      dueAt: new Date(),
+      attempts: 1,
+      correct: 0
+    },
+    {
+      userId: USER_ID,
+      language: 'en',
+      kind: 'vocab',
+      itemId: savedVocabItemId(orphanId),
+      strength: 0,
+      dueAt: new Date(),
+      attempts: 1,
+      correct: 0
+    }
+  ]);
+
+  const summary = await getLearnerMemorySummary(USER_ID, 'en');
+  assert.equal(summary.weakReviewWords.length, 1);
+  assert.equal(summary.weakReviewWords[0].term, 'candid');
 });
