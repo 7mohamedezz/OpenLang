@@ -47,6 +47,8 @@ import {
 import { ISettings, IEnrollment, CEFR, ILanguage, INativeLanguage } from '../types';
 import { fetchSettings, saveSettings, testAIConnection, fetchProviderModels, exportUserData, resetUserData } from '../services/api';
 import { speechService } from '../services/speech';
+import { useSpeechPlayback } from '../hooks/useSpeechPlayback';
+import { useLiveAnnouncer } from '../context/LiveAnnouncerContext';
 import { VoiceProvidersPanel } from './VoiceProvidersPanel';
 import { MemoryPanel } from './MemoryPanel';
 
@@ -123,10 +125,36 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
   const [modelsError, setModelsError] = useState('');
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [dataNotice, setDataNotice] = useState('');
+  const prevAutoSaveStatus = useRef<'saved' | 'saving' | 'error'>('saved');
+  const { autoPlay } = useSpeechPlayback({ stopOnUnmount: false });
+  const { announce } = useLiveAnnouncer();
 
   useEffect(() => {
     latestSettingsSnapshot.current = JSON.stringify(settings);
   }, [settings]);
+
+  useEffect(() => {
+    if (!hasLoadedSettings) return;
+    setSettings(current => {
+      if (current.autoPlayVoice === autoPlay) return current;
+      const next = { ...current, autoPlayVoice: autoPlay };
+      lastSavedSettings.current = JSON.stringify(next);
+      return next;
+    });
+  }, [autoPlay, hasLoadedSettings]);
+
+  useEffect(() => {
+    const prev = prevAutoSaveStatus.current;
+    prevAutoSaveStatus.current = autoSaveStatus;
+    if (prev === autoSaveStatus) return;
+    if (autoSaveStatus === 'saving') {
+      announce('Saving settings changes', 'polite');
+    } else if (autoSaveStatus === 'saved' && prev === 'saving') {
+      announce('Settings saved', 'polite');
+    } else if (autoSaveStatus === 'error') {
+      announce('Auto-save failed. Change a setting to retry.', 'assertive');
+    }
+  }, [autoSaveStatus, announce]);
 
   const loadSettings = async () => {
     try {
@@ -203,6 +231,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
   const handleTestConnection = async () => {
     setIsTesting(true);
     setTestResult(null);
+    announce('Testing AI connection', 'polite');
     try {
       const res = await testAIConnection({
         provider: settings.provider,
@@ -219,12 +248,15 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
             gemini: { apiKey: current.apiKey, model: res.modelUsed }
           }
         }));
+        const updatedMessage = `${res.message} The model selection was updated; save settings to keep it.`;
         setTestResult({
           ...res,
-          message: `${res.message} The model selection was updated; save settings to keep it.`
+          message: updatedMessage
         });
+        announce(`${updatedMessage} (${res.latencyMs}ms)`, 'polite');
       } else {
         setTestResult(res);
+        announce(`${res.message} (${res.latencyMs}ms)`, res.success ? 'polite' : 'assertive');
       }
       if (res.success) {
         speechService.playAudioChime('correct');
@@ -232,12 +264,14 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
         speechService.playAudioChime('error');
       }
     } catch (e: any) {
+      const errMsg = e.message || 'Connection test failed';
       setTestResult({
         success: false,
         latencyMs: 0,
-        message: e.message || 'Connection test failed',
+        message: errMsg,
         modelUsed: settings.model
       });
+      announce(errMsg, 'assertive');
       speechService.playAudioChime('error');
     } finally {
       setIsTesting(false);
@@ -365,8 +399,11 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: autoSaveStatus === 'error' ? 'var(--accent-ink)' : 'var(--text-muted)', fontSize: '0.82rem' }}>
-          {autoSaveStatus === 'saving' ? <Activity size={15} /> : autoSaveStatus === 'error' ? <AlertCircle size={15} /> : <CheckCircle2 size={15} />}
+        <div
+          role={autoSaveStatus === 'error' ? 'alert' : 'status'}
+          style={{ display: 'flex', alignItems: 'center', gap: 8, color: autoSaveStatus === 'error' ? 'var(--accent-ink)' : 'var(--text-muted)', fontSize: '0.82rem' }}
+        >
+          {autoSaveStatus === 'saving' ? <Activity size={15} aria-hidden="true" /> : autoSaveStatus === 'error' ? <AlertCircle size={15} aria-hidden="true" /> : <CheckCircle2 size={15} aria-hidden="true" />}
           <span>{autoSaveStatus === 'saving' ? 'Saving changes…' : autoSaveStatus === 'error' ? 'Auto-save failed. Change a setting to retry.' : 'Changes save automatically'}</span>
         </div>
       </div>
@@ -1065,19 +1102,22 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 </button>
 
                 {testResult && (
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '8px 14px',
-                    borderRadius: 2,
-                    background: testResult.success ? 'var(--green-wash)' : 'var(--accent-wash)',
-                    border: `1px solid ${testResult.success ? 'var(--green)' : 'var(--accent)'}`,
-                    color: testResult.success ? 'var(--green)' : 'var(--accent-ink)',
-                    fontSize: '0.85rem',
-                    fontWeight: 600
-                  }}>
-                    {testResult.success ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+                  <div
+                    role={testResult.success ? 'status' : 'alert'}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '8px 14px',
+                      borderRadius: 2,
+                      background: testResult.success ? 'var(--green-wash)' : 'var(--accent-wash)',
+                      border: `1px solid ${testResult.success ? 'var(--green)' : 'var(--accent)'}`,
+                      color: testResult.success ? 'var(--green)' : 'var(--accent-ink)',
+                      fontSize: '0.85rem',
+                      fontWeight: 600
+                    }}
+                  >
+                    {testResult.success ? <CheckCircle2 size={16} aria-hidden="true" /> : <AlertCircle size={16} aria-hidden="true" />}
                     <span>{testResult.message} ({testResult.latencyMs}ms)</span>
                   </div>
                 )}

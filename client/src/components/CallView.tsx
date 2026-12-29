@@ -11,6 +11,8 @@ import {
 import { ICallContact, CEFR } from '../types';
 import { getErrorMessage, sendChatMessage } from '../services/api';
 import { speechService } from '../services/speech';
+import { useSpeechPlayback } from '../hooks/useSpeechPlayback';
+import { useLiveAnnouncer } from '../context/LiveAnnouncerContext';
 import { IconFromName } from './IconFromName';
 
 interface CallViewProps {
@@ -36,8 +38,23 @@ export const CallView: React.FC<CallViewProps> = ({
   const [callError, setCallError] = useState('');
 
   const timerRef = useRef<any>(null);
+  const connectTimerRef = useRef<number | null>(null);
   const isCallActive = useRef(false);
   const isMutedRef = useRef(false);
+  const isSpeakerOnRef = useRef(true);
+  const { stop: stopSpeaking } = useSpeechPlayback();
+  const { announce } = useLiveAnnouncer();
+
+  useEffect(() => {
+    return () => {
+      isCallActive.current = false;
+      if (connectTimerRef.current !== null) {
+        window.clearTimeout(connectTimerRef.current);
+        connectTimerRef.current = null;
+      }
+      speechService.stopListening();
+    };
+  }, []);
 
   useEffect(() => {
     if (callState === 'connected') {
@@ -53,6 +70,10 @@ export const CallView: React.FC<CallViewProps> = ({
   }, [callState]);
 
   const startCall = (contact: ICallContact) => {
+    if (connectTimerRef.current !== null) {
+      window.clearTimeout(connectTimerRef.current);
+      connectTimerRef.current = null;
+    }
     setActiveContact(contact);
     setCallState('calling');
     setCallDuration(0);
@@ -61,22 +82,30 @@ export const CallView: React.FC<CallViewProps> = ({
     isCallActive.current = true;
     isMutedRef.current = false;
     setIsMuted(false);
+    announce(`Calling ${contact.name}`, 'polite');
 
-    setTimeout(() => {
+    connectTimerRef.current = window.setTimeout(() => {
+      connectTimerRef.current = null;
       if (!isCallActive.current) return;
       setCallState('connected');
+      announce(`Connected to ${contact.name}`, 'polite');
       const initGreeting = contact.initialCallMessage;
       setTranscriptLog([{ speaker: contact.name, text: initGreeting }]);
-      setIsPartnerSpeaking(true);
 
-      speechService.speak(
-        initGreeting,
-        () => setIsPartnerSpeaking(true),
-        () => {
-          setIsPartnerSpeaking(false);
-          listenForUserSpeech(contact);
-        }
-      );
+      if (isSpeakerOnRef.current) {
+        setIsPartnerSpeaking(true);
+        speechService.speak(
+          initGreeting,
+          () => setIsPartnerSpeaking(true),
+          () => {
+            setIsPartnerSpeaking(false);
+            listenForUserSpeech(contact);
+          }
+        );
+      } else {
+        setIsPartnerSpeaking(false);
+        listenForUserSpeech(contact);
+      }
     }, 2200);
   };
 
@@ -109,9 +138,9 @@ export const CallView: React.FC<CallViewProps> = ({
 
       if (!isCallActive.current) return;
       setTranscriptLog(prev => [...prev, { speaker: contact.name, text: response.reply }]);
-      setIsPartnerSpeaking(true);
 
-      if (isSpeakerOn) {
+      if (isSpeakerOnRef.current) {
+        setIsPartnerSpeaking(true);
         speechService.speak(
           response.reply,
           () => setIsPartnerSpeaking(true),
@@ -120,6 +149,9 @@ export const CallView: React.FC<CallViewProps> = ({
             listenForUserSpeech(contact);
           }
         );
+      } else {
+        setIsPartnerSpeaking(false);
+        listenForUserSpeech(contact);
       }
     } catch (e) {
       console.error(e);
@@ -131,10 +163,30 @@ export const CallView: React.FC<CallViewProps> = ({
 
   const endCall = () => {
     isCallActive.current = false;
+    if (connectTimerRef.current !== null) {
+      window.clearTimeout(connectTimerRef.current);
+      connectTimerRef.current = null;
+    }
     speechService.stopListening();
-    speechService.stopSpeaking();
+    stopSpeaking();
+    setIsPartnerSpeaking(false);
     setCallState('ended');
+    announce(activeContact ? `Call ended with ${activeContact.name}` : 'Call ended', 'polite');
     if (onRefreshProgress) onRefreshProgress();
+  };
+
+  const toggleSpeaker = () => {
+    const next = !isSpeakerOnRef.current;
+    isSpeakerOnRef.current = next;
+    setIsSpeakerOn(next);
+    if (!next) {
+      stopSpeaking();
+      setIsPartnerSpeaking(false);
+      if (callState === 'connected' && activeContact && !isMutedRef.current) {
+        listenForUserSpeech(activeContact);
+      }
+    }
+    announce(next ? 'Speaker turned on' : 'Speaker turned off', 'polite');
   };
 
   const toggleMute = () => {
@@ -172,7 +224,10 @@ export const CallView: React.FC<CallViewProps> = ({
             </h1>
             <div className="mono" style={{ marginBottom: 8 }}>{activeContact.role}</div>
             <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem', color: callState === 'connected' ? 'var(--green)' : 'var(--gold)' }}>
-              {callState === 'calling' ? 'Calling…' : `On the call · ${formatTime(callDuration)}`}
+              <span role="status">
+                {callState === 'calling' ? 'Calling…' : 'On the call'}
+              </span>
+              {callState === 'connected' && <span> · {formatTime(callDuration)}</span>}
             </div>
           </div>
 
@@ -191,24 +246,32 @@ export const CallView: React.FC<CallViewProps> = ({
             ))}
           </div>
 
-          <div style={{
-            borderTop: '1px solid var(--rule)',
-            borderBottom: '1px solid var(--rule)',
-            padding: '14px 4px',
-            width: '100%',
-            minHeight: 76,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            textAlign: 'center',
-            fontFamily: 'var(--font-display)',
-            fontStyle: 'italic',
-            fontSize: '1rem',
-            color: 'var(--ink-2)'
-          }}>
-            {transcriptLog.length > 0
-              ? transcriptLog[transcriptLog.length - 1].text
-              : 'Connecting…'}
+          <div
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions"
+            aria-label="Call transcript"
+            style={{
+              borderTop: '1px solid var(--rule)',
+              borderBottom: '1px solid var(--rule)',
+              padding: '14px 4px',
+              width: '100%',
+              minHeight: 76,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+              fontFamily: 'var(--font-display)',
+              fontStyle: 'italic',
+              fontSize: '1rem',
+              color: 'var(--ink-2)'
+            }}
+          >
+            {transcriptLog.length > 0 ? (
+              <span key={transcriptLog.length}>{transcriptLog[transcriptLog.length - 1].text}</span>
+            ) : (
+              <span>Connecting…</span>
+            )}
           </div>
 
           {callError && (
@@ -250,7 +313,9 @@ export const CallView: React.FC<CallViewProps> = ({
             </button>
 
             <button
-              onClick={() => setIsSpeakerOn(!isSpeakerOn)}
+              type="button"
+              onClick={toggleSpeaker}
+              aria-pressed={isSpeakerOn}
               aria-label={isSpeakerOn ? 'Turn speaker off' : 'Turn speaker on'}
               style={{
                 width: 50, height: 50, borderRadius: '50%',

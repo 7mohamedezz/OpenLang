@@ -24,6 +24,8 @@ import {
   deleteCustomCharacter
 } from '../services/api';
 import { speechService } from '../services/speech';
+import { useSpeechPlayback } from '../hooks/useSpeechPlayback';
+import { useLiveAnnouncer } from '../context/LiveAnnouncerContext';
 import { IconFromName } from './IconFromName';
 
 const CUSTOM_AVATARS = [
@@ -77,6 +79,8 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
   const [formOpening, setFormOpening] = useState('');
   const [formTopics, setFormTopics] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const { stop: stopSpeaking } = useSpeechPlayback();
+  const { announce } = useLiveAnnouncer();
 
   const loadSavedSummaries = () => {
     fetchThreadSummaries(language, 'characters')
@@ -139,6 +143,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
 
   const handleRestartDialogue = async () => {
     if (!activeChar || isLoading) return;
+    stopSpeaking();
     try {
       await clearThread(language, 'characters', activeChar.id);
       loadSavedSummaries();
@@ -209,6 +214,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
     const newHistory = [...messages, userMsg];
     setMessages(newHistory);
     setIsLoading(true);
+    announce(`${activeChar.name} is thinking`, 'polite');
 
     try {
       const response = await sendChatMessage({
@@ -260,7 +266,16 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
       <div className="page page--narrow chat-shell">
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, paddingBottom: 14, borderBottom: '1px solid var(--ink)' }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-            <button onClick={() => setActiveChar(null)} className="btn-secondary" style={{ padding: '6px' }} aria-label="Back to characters">
+            <button
+              type="button"
+              onClick={() => {
+                stopSpeaking();
+                setActiveChar(null);
+              }}
+              className="btn-secondary"
+              style={{ padding: '6px' }}
+              aria-label="Back to characters"
+            >
               <ArrowLeft size={16} />
             </button>
             <div>
@@ -287,7 +302,13 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
           )}
         </div>
 
-        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 22, padding: '20px 2px' }}>
+        <div
+          role="log"
+          aria-live="polite"
+          aria-relevant="additions"
+          aria-label="Character conversation transcript"
+          style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 22, padding: '20px 2px' }}
+        >
           {threadSummary && (
             <div style={{ padding: '10px 14px', borderLeft: '2px solid var(--blue)', background: 'var(--blue-wash)', fontSize: '0.82rem', color: 'var(--ink-2)' }}>
               <div className="mono" style={{ fontSize: '0.66rem', color: 'var(--blue)', marginBottom: 4 }}>Compacted memory</div>
@@ -349,7 +370,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
               </div>
             );
           })}
-          {isLoading && <div className="mono">{activeChar.name} is thinking…</div>}
+          {isLoading && <div role="status" className="mono">{activeChar.name} is thinking…</div>}
           <div ref={messagesEndRef} />
         </div>
 

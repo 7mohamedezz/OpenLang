@@ -15,6 +15,8 @@ import {
 import { ILesson, IExercise, IEnrollment, IVocabEntry, IGrammarPoint } from '../types';
 import { checkExercise, addToReview } from '../services/api';
 import { speechService } from '../services/speech';
+import { useSpeechPlayback } from '../hooks/useSpeechPlayback';
+import { useLiveAnnouncer } from '../context/LiveAnnouncerContext';
 
 type Step = 'vocabulary' | 'grammar' | 'exercises' | 'done';
 
@@ -90,6 +92,8 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const [checkError, setCheckError] = useState('');
   const [score, setScore] = useState(0);
   const [addedIds, setAddedIds] = useState<string[]>([]);
+  useSpeechPlayback();
+  const { announce } = useLiveAnnouncer();
 
   const handleAddToReview = async (itemId: string) => {
     try {
@@ -179,9 +183,16 @@ export const LessonView: React.FC<LessonViewProps> = ({
       if (response.correct) setScore(value => value + 1);
       onProgress(response.progress);
       speechService.playAudioChime(response.correct ? 'correct' : 'error');
+      const statusPrefix = response.correct ? 'Correct.' : 'Not quite.';
+      announce(
+        response.explanation ? `${statusPrefix} ${response.explanation}` : statusPrefix,
+        'polite'
+      );
     } catch (error) {
       console.error(error);
-      setCheckError(error instanceof Error ? error.message : 'Could not check your answer. Please try again.');
+      const errMsg = error instanceof Error ? error.message : 'Could not check your answer. Please try again.';
+      setCheckError(errMsg);
+      announce(errMsg, 'assertive');
     } finally {
       setChecking(false);
     }
@@ -226,7 +237,10 @@ export const LessonView: React.FC<LessonViewProps> = ({
       return;
     }
     speechService.startListening(
-      transcript => setHeard(transcript),
+      transcript => {
+        setHeard(transcript);
+        announce(`Heard: ${transcript}`, 'polite');
+      },
       state => setListening(state),
       () => setListening(false)
     );
@@ -468,7 +482,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
                     {listening ? <MicOff size={15} aria-hidden="true" /> : <Mic size={15} aria-hidden="true" />}
                     {listening ? 'Stop' : 'Record yourself'}
                   </button>
-                  {heard && <span className="mono">heard: {heard}</span>}
+                  {heard && <span role="status" className="mono">heard: {heard}</span>}
                 </div>
                 {exercise.translations?.[nativeLanguage] && (
                   <span className="mono">means: {exercise.translations[nativeLanguage]}</span>
@@ -494,6 +508,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
 
             {result && (
               <div
+                role="status"
                 style={{
                   display: 'flex',
                   gap: 9,
@@ -517,7 +532,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
             )}
 
             {result && !result.correct && showAnswer && (
-              <div style={{ marginTop: 12, padding: '11px 14px', borderLeft: '3px solid var(--blue)', background: 'var(--paper-2)' }}>
+              <div role="status" style={{ marginTop: 12, padding: '11px 14px', borderLeft: '3px solid var(--blue)', background: 'var(--paper-2)' }}>
                 <div className="mono" style={{ color: 'var(--blue)', marginBottom: 4 }}>Correct answer</div>
                 <div style={{ color: 'var(--ink-2)', lineHeight: 1.5 }}>{correctAnswer}</div>
               </div>
@@ -551,7 +566,14 @@ export const LessonView: React.FC<LessonViewProps> = ({
                   ) : (
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                       {!showAnswer && (
-                        <button type="button" className="btn-secondary" onClick={() => setShowAnswer(true)}>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => {
+                            setShowAnswer(true);
+                            announce(`Correct answer: ${correctAnswer}`, 'polite');
+                          }}
+                        >
                           <Eye size={15} aria-hidden="true" /> Reveal answer
                         </button>
                       )}

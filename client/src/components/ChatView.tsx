@@ -16,6 +16,8 @@ import {
 import { IChatMessage, ILesson, CEFR } from '../types';
 import { sendChatMessage, addVocab, fetchThread, saveThread, clearThread } from '../services/api';
 import { speechService } from '../services/speech';
+import { useSpeechPlayback } from '../hooks/useSpeechPlayback';
+import { useLiveAnnouncer } from '../context/LiveAnnouncerContext';
 
 interface ChatViewProps {
   initialLesson?: ILesson | null;
@@ -43,7 +45,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [requestError, setRequestError] = useState('');
   const [isListening, setIsListening] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
+  const { isSpeaking, stop: stopSpeaking } = useSpeechPlayback();
+  const { announce } = useLiveAnnouncer();
   const [activeLesson, setActiveLesson] = useState<ILesson | null>(initialLesson || null);
   const [lessonCompleted, setLessonCompleted] = useState(false);
   const [savedWords, setSavedWords] = useState<Set<string>>(new Set());
@@ -81,6 +84,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   const handleClearThread = async () => {
     if (isLoading) return;
+    stopSpeaking();
     setMessages([]);
     setThreadSummary('');
     setRequestError('');
@@ -109,6 +113,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
     setMessages(prev => [...prev, userMsg]);
     setIsLoading(true);
+    announce('Tutor is reading your answer', 'polite');
 
     try {
       const response = await sendChatMessage({
@@ -147,11 +152,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         if (saved?.summary) setThreadSummary(saved.summary);
       }).catch(e => console.error('Failed to save chat thread:', e));
 
-      speechService.speakAuto(
-        response.reply,
-        () => setIsSpeaking(true),
-        () => setIsSpeaking(false)
-      );
+      speechService.speakAuto(response.reply);
 
       if (onRefreshProgress) {
         onRefreshProgress();
@@ -238,14 +239,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
           {isSpeaking && (
             <button
-              onClick={() => {
-                speechService.stopSpeaking();
-                setIsSpeaking(false);
-              }}
+              type="button"
+              onClick={stopSpeaking}
               className="btn-secondary"
               style={{ padding: '5px 10px', fontSize: '0.78rem' }}
             >
-              <VolumeX size={13} /> Stop audio
+              <VolumeX size={13} aria-hidden="true" /> Stop audio
             </button>
           )}
 
@@ -264,7 +263,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
           {activeLesson && (
             <button
+              type="button"
               onClick={() => {
+                stopSpeaking();
                 setActiveLesson(null);
                 onLessonClosed?.();
               }}
@@ -278,7 +279,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
       </div>
 
       {/* Transcript */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '22px 2px', display: 'flex', flexDirection: 'column', gap: 26 }}>
+      <div
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions"
+        aria-label="Conversation transcript"
+        style={{ flex: 1, overflowY: 'auto', padding: '22px 2px', display: 'flex', flexDirection: 'column', gap: 26 }}
+      >
         {threadSummary && (
           <div style={{ padding: '10px 14px', borderLeft: '2px solid var(--blue)', background: 'var(--blue-wash)', fontSize: '0.82rem', color: 'var(--ink-2)' }}>
             <div className="mono" style={{ fontSize: '0.66rem', color: 'var(--blue)', marginBottom: 4 }}>Compacted memory</div>
@@ -454,8 +461,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
         })}
 
         {isLoading && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--ink-3)', fontFamily: 'var(--font-mono)', fontSize: '0.72rem' }}>
-            <div style={{ display: 'flex', gap: 3, alignItems: 'flex-end', height: 26 }}>
+          <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--ink-3)', fontFamily: 'var(--font-mono)', fontSize: '0.72rem' }}>
+            <div style={{ display: 'flex', gap: 3, alignItems: 'flex-end', height: 26 }} aria-hidden="true">
               <div className="wave-bar" style={{ animationDelay: '0s' }} />
               <div className="wave-bar" style={{ animationDelay: '0.2s' }} />
               <div className="wave-bar" style={{ animationDelay: '0.4s' }} />

@@ -41,6 +41,7 @@ import { LessonView } from './components/LessonView';
 import { SettingsProfileView } from './components/SettingsProfileView';
 import { speechService } from './services/speech';
 import { getVoiceRuntimeStatus } from './services/voice';
+import { LiveAnnouncerProvider } from './context/LiveAnnouncerContext';
 
 function pickLanguage(override: string | undefined, stored: string | undefined, list: ILanguage[]): string {
   for (const candidate of [override, stored, list[0]?.code, 'en']) {
@@ -167,6 +168,7 @@ export const App: React.FC = () => {
 
     setActiveLanguage(code);
     setSelectedLesson(null);
+    speechService.stopSpeaking();
     speechService.setLanguage(code, variant);
 
     try {
@@ -178,6 +180,7 @@ export const App: React.FC = () => {
   };
 
   const handleTabChange = (tab: string) => {
+    speechService.stopSpeaking();
     if (tab !== 'chat') setSelectedLesson(null);
     setActiveTab(tab);
   };
@@ -248,7 +251,8 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <LiveAnnouncerProvider>
+      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       {/* Top Navbar */}
       <Navbar
         activeTab={activeTab}
@@ -306,6 +310,7 @@ export const App: React.FC = () => {
             onReviewUpdated={refreshDueCount}
             onPractiseWithTutor={handlePractiseWithTutor}
             onExit={() => {
+              speechService.stopSpeaking();
               setSelectedLesson(null);
               setActiveTab('roadmap');
             }}
@@ -433,7 +438,8 @@ export const App: React.FC = () => {
           {voiceNotice}
         </div>
       )}
-    </div>
+      </div>
+    </LiveAnnouncerProvider>
   );
 };
 
