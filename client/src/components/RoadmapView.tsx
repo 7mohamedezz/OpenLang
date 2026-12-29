@@ -7,10 +7,12 @@ import {
 } from 'lucide-react';
 import { ICEFRLevel, ILesson, CEFR, IEnrollment } from '../types';
 import { levelColor } from '../theme';
+import { LangText } from './LangText';
 
 interface RoadmapViewProps {
   levels: ICEFRLevel[];
   progress: IEnrollment | null;
+  language?: string;
   languageName: string;
   onStartLesson: (lesson: ILesson, level: CEFR) => void;
 }
@@ -18,6 +20,7 @@ interface RoadmapViewProps {
 export const RoadmapView: React.FC<RoadmapViewProps> = ({
   levels,
   progress,
+  language,
   languageName,
   onStartLesson
 }) => {
@@ -228,9 +231,9 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
 
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 18 }}>
                         {lesson.keyVocabulary.map((word, wIdx) => (
-                          <span key={wIdx} className="chip" style={{ fontSize: '0.72rem', padding: '2px 7px' }}>
+                          <LangText key={wIdx} lang={language} className="chip" style={{ fontSize: '0.72rem', padding: '2px 7px' }}>
                             {word}
-                          </span>
+                          </LangText>
                         ))}
                       </div>
                     </div>

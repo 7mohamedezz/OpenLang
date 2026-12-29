@@ -10,6 +10,7 @@ import {
 import { IVocabItem, CEFR } from '../types';
 import { fetchVocab, addVocab, updateVocabMastery, deleteVocab } from '../services/api';
 import { speechService } from '../services/speech';
+import { LangText } from './LangText';
 
 interface VocabBankViewProps {
   currentLevel: CEFR;
@@ -159,7 +160,7 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
                   style={{
                     background: active ? 'var(--ink)' : 'transparent',
                     color: active ? 'var(--paper)' : 'var(--ink-3)',
-                    border: '1px solid ' + (active ? 'var(--ink)' : 'var(--rule)'),
+                    border: '1px solid ' + (active ? 'var(--ink)' : 'var(--border-control)'),
                     borderRadius: 2,
                     padding: '4px 9px',
                     fontFamily: 'var(--font-mono)',
@@ -204,9 +205,9 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 6 }}>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 7 }}>
-                    <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.35rem', fontWeight: 600 }}>
+                    <LangText as="h2" lang={item.language || language} style={{ fontFamily: 'var(--font-display)', fontSize: '1.35rem', fontWeight: 600 }}>
                       {item.word}
-                    </h2>
+                    </LangText>
                     <button
                       onClick={() => speechService.speak(item.word)}
                       style={{ background: 'transparent', border: 'none', color: 'var(--ink-3)', cursor: 'pointer', padding: 1 }}
@@ -223,9 +224,9 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
                 </p>
 
                 {item.exampleSentence && (
-                  <p style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: '0.88rem', color: 'var(--ink-3)', borderLeft: '1px solid var(--rule-strong)', paddingLeft: 9 }}>
+                  <LangText as="p" lang={item.language || language} style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: '0.88rem', color: 'var(--ink-3)', borderLeft: '1px solid var(--rule-strong)', paddingLeft: 9 }}>
                     {item.exampleSentence}
-                  </p>
+                  </LangText>
                 )}
               </div>
 

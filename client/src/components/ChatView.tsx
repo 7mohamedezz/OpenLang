@@ -16,6 +16,7 @@ import {
 import { IChatMessage, ILesson, CEFR } from '../types';
 import { sendChatMessage, addVocab, fetchThread, saveThread, clearThread } from '../services/api';
 import { speechService } from '../services/speech';
+import { LangText } from './LangText';
 
 interface ChatViewProps {
   initialLesson?: ILesson | null;
@@ -371,7 +372,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       <Volume2 size={15} />
                     </button>
                   )}
-                  <div style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</div>
+                  <LangText as="div" lang={language} style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</LangText>
                 </div>
               </div>
 
@@ -384,13 +385,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   {msg.feedback.map((fb, fbIdx) => (
                     <div key={fbIdx} style={{ fontSize: '0.86rem', marginBottom: 7 }}>
                       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <span style={{ textDecoration: 'line-through', color: 'var(--ink-3)' }}>
+                        <LangText lang={language} style={{ textDecoration: 'line-through', color: 'var(--ink-3)' }}>
                           {fb.original}
-                        </span>
+                        </LangText>
                         <ArrowRight size={12} color="var(--accent)" />
-                        <span style={{ color: 'var(--ink)', fontWeight: 600 }}>
+                        <LangText lang={language} style={{ color: 'var(--ink)', fontWeight: 600 }}>
                           {fb.corrected}
-                        </span>
+                        </LangText>
                         <span className="mono" style={{ fontSize: '0.64rem' }}>{fb.category}</span>
                       </div>
                       <div style={{ fontSize: '0.82rem', color: 'var(--ink-2)', fontStyle: 'italic', marginTop: 2 }}>
@@ -407,7 +408,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     <Lightbulb size={12} /> A more natural way to say it
                   </div>
                   {msg.betterAlternatives.map((alt, aIdx) => (
-                    <div key={aIdx} style={{ color: 'var(--ink-2)', fontFamily: 'var(--font-display)', fontStyle: 'italic' }}>{alt}</div>
+                    <LangText as="div" key={aIdx} lang={language} style={{ color: 'var(--ink-2)', fontFamily: 'var(--font-display)', fontStyle: 'italic' }}>{alt}</LangText>
                   ))}
                 </div>
               )}
@@ -418,7 +419,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     const isSaved = savedWords.has(v.word);
                     return (
                       <div key={vIdx} className="chip" style={{ gap: 7, fontSize: '0.76rem' }}>
-                        <span style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '0.9rem' }}>{v.word}</span>
+                        <LangText lang={language} style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '0.9rem' }}>{v.word}</LangText>
                         <span className="mono" style={{ fontSize: '0.62rem' }}>{v.level}</span>
                         <span style={{ color: 'var(--ink-2)' }}>{v.definition}</span>
                         <button
@@ -444,7 +445,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       className="chip"
                       style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: '0.86rem', textAlign: 'left' }}
                     >
-                      <MessageCircle size={12} aria-hidden="true" /> {starter}
+                      <MessageCircle size={12} aria-hidden="true" /> <LangText lang={language}>{starter}</LangText>
                     </button>
                   ))}
                 </div>

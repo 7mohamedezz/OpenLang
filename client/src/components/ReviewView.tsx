@@ -3,6 +3,7 @@ import { ArrowRight, Volume2, RotateCcw, CheckCircle2 } from 'lucide-react';
 import { IEnrollment, IReviewItem } from '../types';
 import { fetchReview, recordAttempt } from '../services/api';
 import { speechService } from '../services/speech';
+import { LangText } from './LangText';
 
 interface ReviewViewProps {
   language: string;
@@ -145,7 +146,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
           <div className="kicker">
             Review · {index + 1} of {items.length}{trackedCount > 0 ? ` · ${trackedCount} in memory` : ''}
           </div>
-          <h1 className="page-title">{current.term}</h1>
+          <LangText as="h1" lang={language} className="page-title">{current.term}</LangText>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
             <span className="badge-level" style={{ color: strengthPct >= 75 ? 'var(--green)' : strengthPct >= 40 ? 'var(--blue)' : 'var(--gold)' }}>
               {memoryLabel} · {strengthPct}%
@@ -174,15 +175,15 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
 
       {revealed ? (
         <div className="glass-panel" style={{ padding: '22px 24px' }}>
-          {translation && <p style={{ fontSize: '1.1rem', marginBottom: 8 }}>{translation}</p>}
+          {translation && <LangText as="p" lang={nativeLanguage} style={{ fontSize: '1.1rem', marginBottom: 8 }}>{translation}</LangText>}
           {current.definition && (
             <p style={{ color: 'var(--ink-2)', lineHeight: 1.6, marginBottom: 10 }}>{current.definition}</p>
           )}
           {current.example && (
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-              <p style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', color: 'var(--ink-2)', flex: 1 }}>
+              <LangText as="p" lang={language} style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', color: 'var(--ink-2)', flex: 1 }}>
                 “{current.example}”
-              </p>
+              </LangText>
               <button
                 type="button"
                 onClick={() => speechService.speak(current.example!)}
