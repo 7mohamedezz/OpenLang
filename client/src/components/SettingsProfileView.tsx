@@ -49,6 +49,7 @@ import { fetchSettings, saveSettings, testAIConnection, fetchProviderModels, exp
 import { speechService } from '../services/speech';
 import { VoiceProvidersPanel } from './VoiceProvidersPanel';
 import { MemoryPanel } from './MemoryPanel';
+import { OptionCardGroup, ToggleSwitch, LabeledField, IconButton } from './ui';
 
 interface SettingsProfileViewProps {
   progress: IEnrollment | null;
@@ -484,6 +485,8 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                         key={av.id}
                         type="button"
                         onClick={() => setSettings(s => ({ ...s, userAvatar: av.id }))}
+                        aria-label={av.label}
+                        aria-pressed={isSelected}
                         title={av.label}
                         style={{
                           height: 52,
@@ -500,7 +503,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                           transition: 'all 0.15s ease'
                         }}
                       >
-                        <av.icon size={22} color="var(--paper)" />
+                        <av.icon size={22} color="var(--paper)" aria-hidden="true" />
                       </button>
                     );
                   })}
@@ -508,58 +511,64 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               </div>
 
               {/* Display Name */}
-              <div style={{ marginBottom: 20 }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 8 }}>
-                  Display Name / Nickname
-                </label>
-                <div style={{ position: 'relative' }}>
-                  <input
-                    type="text"
-                    value={settings.userName}
-                    onChange={e => setSettings(s => ({ ...s, userName: e.target.value }))}
-                    placeholder="Enter your name"
+              <LabeledField label="Display Name / Nickname" style={{ marginBottom: 20 }}>
+                {({ id }) => (
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      id={id}
+                      type="text"
+                      value={settings.userName}
+                      onChange={e => setSettings(s => ({ ...s, userName: e.target.value }))}
+                      placeholder="Enter your name"
+                      style={{
+                        width: '100%',
+                        padding: '12px 14px',
+                        background: 'var(--bg-input)',
+                        border: '1px solid var(--border-subtle)',
+                        borderRadius: 2,
+                        color: 'var(--ink)',
+                        fontSize: '0.92rem'
+                      }}
+                    />
+                  </div>
+                )}
+              </LabeledField>
+
+              {/* Native Language */}
+              <LabeledField
+                label="Your Native Language"
+                style={{ marginBottom: 20 }}
+                helperText={
+                  <>
+                    <LightbulbIcon size={14} aria-hidden="true" style={{ verticalAlign: 'text-bottom', marginRight: 4 }} /> The AI tutor provides translations and error explanations referencing your native language logic.
+                  </>
+                }
+              >
+                {({ id, describedBy }) => (
+                  <select
+                    id={id}
+                    aria-describedby={describedBy}
+                    value={settings.nativeLanguage}
+                    onChange={e => setSettings(s => ({ ...s, nativeLanguage: e.target.value }))}
                     style={{
                       width: '100%',
                       padding: '12px 14px',
-                      background: 'var(--bg-input)',
+                      background: 'var(--paper-raised)',
                       border: '1px solid var(--border-subtle)',
                       borderRadius: 2,
                       color: 'var(--ink)',
-                      fontSize: '0.92rem'
+                      fontSize: '0.92rem',
+                      cursor: 'pointer'
                     }}
-                  />
-                </div>
-              </div>
-
-              {/* Native Language */}
-              <div style={{ marginBottom: 20 }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 8 }}>
-                  Your Native Language
-                </label>
-                <select
-                  value={settings.nativeLanguage}
-                  onChange={e => setSettings(s => ({ ...s, nativeLanguage: e.target.value }))}
-                  style={{
-                    width: '100%',
-                    padding: '12px 14px',
-                    background: 'var(--paper-raised)',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: 2,
-                    color: 'var(--ink)',
-                    fontSize: '0.92rem',
-                    cursor: 'pointer'
-                  }}
-                >
-                  {nativeLanguages.map(lang => (
-                    <option key={lang.code} value={lang.code} style={{ background: 'var(--paper-raised)', color: 'var(--ink)' }}>
-                      {lang.nativeName ? `${lang.name} (${lang.nativeName})` : lang.name}
-                    </option>
-                  ))}
-                </select>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 6 }}>
-                  <LightbulbIcon size={14} style={{ verticalAlign: 'text-bottom', marginRight: 4 }} /> The AI tutor provides translations and error explanations referencing your native language logic.
-                </div>
-              </div>
+                  >
+                    {nativeLanguages.map(lang => (
+                      <option key={lang.code} value={lang.code} style={{ background: 'var(--paper-raised)', color: 'var(--ink)' }}>
+                        {lang.nativeName ? `${lang.name} (${lang.nativeName})` : lang.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </LabeledField>
             </div>
 
             {/* Learning Goals & Target CEFR */}
@@ -775,86 +784,87 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
               </span>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 14 }}>
-              {[
-                { 
-                  id: 'groq', 
-                  name: 'Groq Cloud', 
+            <OptionCardGroup
+              legend="AI provider"
+              legendVisuallyHidden
+              name="ai-provider"
+              value={settings.provider}
+              onChange={provider => {
+                speechService.playAudioChime('click');
+                setSettings(current => {
+                  const providerSettings = {
+                    ...current.providerSettings,
+                    ...(current.provider === 'builtin' ? {} : {
+                      [current.provider]: { apiKey: current.apiKey, model: current.model }
+                    })
+                  };
+                  const saved = provider === 'builtin' ? undefined : providerSettings[provider];
+                  return {
+                    ...current,
+                    provider,
+                    apiKey: saved?.apiKey || '',
+                    model: saved?.model || '',
+                    providerSettings
+                  };
+                });
+              }}
+              containerStyle={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: 14 }}
+              options={[
+                {
+                  id: 'groq' as const,
+                  name: 'Groq Cloud',
                   badge: 'Ultra-Fast',
                   badgeIcon: ZapIcon,
-                  desc: 'Llama 3.3 70B & Mixtral. Ideal for instant real-time speech dialogue.', 
+                  desc: 'Llama 3.3 70B & Mixtral. Ideal for instant real-time speech dialogue.',
                   color: 'var(--gold)',
                   models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768', 'gemma2-9b-it']
                 },
-                { 
-                  id: 'openai', 
-                  name: 'OpenAI', 
+                {
+                  id: 'openai' as const,
+                  name: 'OpenAI',
                   badge: 'High Reasoning',
                   badgeIcon: Brain,
-                  desc: 'GPT-4o Mini & GPT-4o. Superb nuance, deep idioms, and structured grammar.', 
+                  desc: 'GPT-4o Mini & GPT-4o. Superb nuance, deep idioms, and structured grammar.',
                   color: 'var(--green)',
                   models: ['gpt-4o-mini', 'gpt-4o', 'gpt-3.5-turbo']
                 },
-                { 
-                  id: 'gemini', 
-                  name: 'Google Gemini', 
+                {
+                  id: 'gemini' as const,
+                  name: 'Google Gemini',
                   badge: 'Multimodal Fast',
                   badgeIcon: Sparkles,
-                  desc: 'Gemini 2.0 Flash & Gemini 1.5 Pro. High intelligence with massive context.', 
+                  desc: 'Gemini 2.0 Flash & Gemini 1.5 Pro. High intelligence with massive context.',
                   color: 'var(--blue)',
                   models: ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro']
                 },
-                { 
-                  id: 'custom', 
-                  name: 'Ollama / Local LLM', 
+                {
+                  id: 'custom' as const,
+                  name: 'Ollama / Local LLM',
                   badge: 'Private & Offline',
                   badgeIcon: Monitor,
-                  desc: 'Run Llama 3 locally via Ollama or custom OpenAI-compatible server.', 
+                  desc: 'Run Llama 3 locally via Ollama or custom OpenAI-compatible server.',
                   color: 'var(--blue)',
                   models: ['llama3', 'mistral', 'deepseek-r1']
                 },
-              ].map(prov => {
-                const isSelected = settings.provider === prov.id;
-                return (
-                  <div
-                    key={prov.id}
-                    onClick={() => {
-                      speechService.playAudioChime('click');
-                      setSettings(current => {
-                        const provider = prov.id as ISettings['provider'];
-                        const providerSettings = {
-                          ...current.providerSettings,
-                          ...(current.provider === 'builtin' ? {} : {
-                            [current.provider]: { apiKey: current.apiKey, model: current.model }
-                          })
-                        };
-                        const saved = provider === 'builtin' ? undefined : providerSettings[provider];
-                        return {
-                          ...current,
-                          provider,
-                          apiKey: saved?.apiKey || '',
-                          model: saved?.model || '',
-                          providerSettings
-                        };
-                      });
-                    }}
-                    style={{
-                      padding: '20px',
-                      borderRadius: 2,
-                      background: isSelected ? 'var(--paper-3)' : 'var(--paper-2)',
-                      border: isSelected ? `2px solid ${prov.color}` : '1px solid var(--border-subtle)',
-                      cursor: 'pointer',
-                      transition: 'all 0.2s ease',
-                      position: 'relative'
-                    }}
-                  >
+              ].map(prov => ({
+                value: prov.id,
+                cardStyle: ({ selected }) => ({
+                  padding: '20px',
+                  borderRadius: 2,
+                  background: selected ? 'var(--paper-3)' : 'var(--paper-2)',
+                  border: selected ? `2px solid ${prov.color}` : '1px solid var(--border-subtle)',
+                  transition: 'background-color 0.2s ease, border-color 0.2s ease',
+                  position: 'relative'
+                }),
+                content: ({ selected }) => (
+                  <>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                      <span style={{ fontWeight: 600, fontSize: '1.05rem', color: isSelected ? 'var(--ink)' : 'var(--ink-2)' }}>
+                      <span style={{ fontWeight: 600, fontSize: '1.05rem', color: selected ? 'var(--ink)' : 'var(--ink-2)' }}>
                         {prov.name}
                       </span>
-                      {isSelected && (
-                        <div style={{ width: 20, height: 20, borderRadius: '50%', background: prov.color, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <Check size={12} color="var(--paper)" />
+                      {selected && (
+                        <div aria-hidden="true" style={{ width: 20, height: 20, borderRadius: '50%', background: prov.color, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Check size={12} color="var(--paper)" aria-hidden="true" />
                         </div>
                       )}
                     </div>
@@ -868,16 +878,16 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                       borderRadius: 6,
                       marginBottom: 10
                     }}>
-                      <prov.badgeIcon size={12} style={{ verticalAlign: 'text-bottom', marginRight: 5 }} />
+                      <prov.badgeIcon size={12} aria-hidden="true" style={{ verticalAlign: 'text-bottom', marginRight: 5 }} />
                       {prov.badge}
                     </div>
                     <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
                       {prov.desc}
                     </p>
-                  </div>
-                );
-              })}
-            </div>
+                  </>
+                )
+              }))}
+            />
           </div>
 
           {/* Model Selection & API Keys Card */}
@@ -891,154 +901,168 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 20, marginBottom: 24 }}>
               {/* Model Selector Dropdown */}
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 8 }}>
-                  Target AI Model
-                </label>
-                {settings.provider !== 'builtin' && (
-                  <>
-                    <select
-                      value={settings.model}
-                      onChange={e => setSettings(s => ({
-                        ...s,
-                        model: e.target.value,
-                        providerSettings: {
-                          ...s.providerSettings,
-                          [s.provider]: { apiKey: s.apiKey, model: e.target.value }
-                        }
-                      }))}
-                      style={{ width: '100%', padding: '12px 14px', background: 'var(--paper-raised)', border: '1px solid var(--border-subtle)', borderRadius: 2, color: 'var(--ink)', fontSize: '0.92rem' }}
-                    >
-                      {settings.model && !availableModels.includes(settings.model) && (
-                        <option value={settings.model}>{settings.model} (saved selection)</option>
-                      )}
-                      {availableModels.map(model => <option key={model} value={model}>{model}</option>)}
-                      {!availableModels.length && !settings.model && <option value="">No models loaded</option>}
-                    </select>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 7 }}>
-                      <span style={{ fontSize: '0.75rem', color: modelsError ? 'var(--accent-ink)' : 'var(--text-muted)' }}>
-                        {isLoadingModels ? 'Fetching models…' : modelsError || `${availableModels.length} models available`}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          setIsLoadingModels(true);
-                          setModelsError('');
-                          try {
-                            const models = await fetchProviderModels({ provider: settings.provider, apiKey: settings.apiKey, customEndpoint: settings.customEndpoint });
-                            setAvailableModels(models);
-                            if (models.length && !models.includes(settings.model)) setSettings(s => ({
-                              ...s,
-                              model: models[0],
-                              providerSettings: {
-                                ...s.providerSettings,
-                                [s.provider]: { apiKey: s.apiKey, model: models[0] }
-                              }
-                            }));
-                          } catch (error) {
-                            setModelsError(error instanceof Error ? error.message : 'Could not fetch models.');
-                          } finally {
-                            setIsLoadingModels(false);
+              {settings.provider !== 'builtin' ? (
+                <LabeledField label="Target AI Model">
+                  {({ id }) => (
+                    <>
+                      <select
+                        id={id}
+                        value={settings.model}
+                        onChange={e => setSettings(s => ({
+                          ...s,
+                          model: e.target.value,
+                          providerSettings: {
+                            ...s.providerSettings,
+                            [s.provider]: { apiKey: s.apiKey, model: e.target.value }
                           }
-                        }}
-                        disabled={isLoadingModels}
-                        style={{ background: 'transparent', border: 'none', color: 'var(--accent-ink)', cursor: isLoadingModels ? 'wait' : 'pointer', fontSize: '0.75rem' }}
+                        }))}
+                        style={{ width: '100%', padding: '12px 14px', background: 'var(--paper-raised)', border: '1px solid var(--border-subtle)', borderRadius: 2, color: 'var(--ink)', fontSize: '0.92rem' }}
                       >
-                        Refresh models
-                      </button>
-                    </div>
-                  </>
-                )}
-
-                {settings.provider === 'builtin' && (
+                        {settings.model && !availableModels.includes(settings.model) && (
+                          <option value={settings.model}>{settings.model} (saved selection)</option>
+                        )}
+                        {availableModels.map(model => <option key={model} value={model}>{model}</option>)}
+                        {!availableModels.length && !settings.model && <option value="">No models loaded</option>}
+                      </select>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 7 }}>
+                        <span style={{ fontSize: '0.75rem', color: modelsError ? 'var(--accent-ink)' : 'var(--text-muted)' }}>
+                          {isLoadingModels ? 'Fetching models…' : modelsError || `${availableModels.length} models available`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setIsLoadingModels(true);
+                            setModelsError('');
+                            try {
+                              const models = await fetchProviderModels({ provider: settings.provider, apiKey: settings.apiKey, customEndpoint: settings.customEndpoint });
+                              setAvailableModels(models);
+                              if (models.length && !models.includes(settings.model)) setSettings(s => ({
+                                ...s,
+                                model: models[0],
+                                providerSettings: {
+                                  ...s.providerSettings,
+                                  [s.provider]: { apiKey: s.apiKey, model: models[0] }
+                                }
+                              }));
+                            } catch (error) {
+                              setModelsError(error instanceof Error ? error.message : 'Could not fetch models.');
+                            } finally {
+                              setIsLoadingModels(false);
+                            }
+                          }}
+                          disabled={isLoadingModels}
+                          style={{ background: 'transparent', border: 'none', color: 'var(--accent-ink)', cursor: isLoadingModels ? 'wait' : 'pointer', fontSize: '0.75rem' }}
+                        >
+                          Refresh models
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </LabeledField>
+              ) : (
+                <div>
+                  <div style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 8 }}>
+                    Target AI Model
+                  </div>
                   <div style={{ padding: '12px 14px', background: 'var(--accent-wash)', border: '1px solid var(--accent)', borderRadius: 2, color: 'var(--accent-ink)', fontSize: '0.92rem' }}>
                     Scripted replies are disabled. Select an AI provider and configure its API key below.
                   </div>
-                )}
-              </div>
+                </div>
+              )}
 
               {/* API Key or Endpoint */}
               {settings.provider !== 'builtin' && (
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)' }}>
-                      {settings.provider === 'custom' ? 'Local Ollama Endpoint URL' : `${settings.provider.toUpperCase()} API Key`}
-                    </label>
-                    {settings.provider === 'groq' && (
+                <LabeledField
+                  label={settings.provider === 'custom' ? 'Local Ollama Endpoint URL' : `${settings.provider.toUpperCase()} API Key`}
+                  labelAside={
+                    settings.provider === 'groq' ? (
                       <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" style={{ fontSize: '0.75rem', color: 'var(--gold)', display: 'flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}>
-                        Get Free Key <ExternalLink size={12} />
+                        Get Free Key <ExternalLink size={12} aria-hidden="true" />
                       </a>
-                    )}
-                    {settings.provider === 'openai' && (
+                    ) : settings.provider === 'openai' ? (
                       <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer" style={{ fontSize: '0.75rem', color: 'var(--green)', display: 'flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}>
-                        Get OpenAI Key <ExternalLink size={12} />
+                        Get OpenAI Key <ExternalLink size={12} aria-hidden="true" />
                       </a>
-                    )}
-                    {settings.provider === 'gemini' && (
+                    ) : settings.provider === 'gemini' ? (
                       <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer" style={{ fontSize: '0.75rem', color: 'var(--blue)', display: 'flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}>
-                        Get Gemini Key <ExternalLink size={12} />
+                        Get Gemini Key <ExternalLink size={12} aria-hidden="true" />
                       </a>
-                    )}
-                  </div>
-
-                  {settings.provider === 'custom' ? (
-                    <input
-                      type="text"
-                      value={settings.customEndpoint}
-                      onChange={e => setSettings(s => ({ ...s, customEndpoint: e.target.value }))}
-                      placeholder="http://localhost:11434/v1"
-                      style={{ width: '100%', padding: '12px 14px', background: 'var(--bg-input)', border: '1px solid var(--border-subtle)', borderRadius: 2, color: 'var(--ink)', fontSize: '0.92rem' }}
-                    />
-                  ) : (
-                    <div style={{ position: 'relative' }}>
+                    ) : undefined
+                  }
+                  helperStyle={{ fontSize: '0.75rem' }}
+                  helperText={
+                    <>
+                      <Shield size={13} aria-hidden="true" style={{ verticalAlign: 'text-bottom', marginRight: 4 }} /> Keys are saved in your local MongoDB database and sent only to the selected provider.
+                    </>
+                  }
+                >
+                  {({ id, describedBy }) =>
+                    settings.provider === 'custom' ? (
                       <input
-                        type={showApiKey ? 'text' : 'password'}
-                        value={settings.apiKey}
-                        onChange={e => setSettings(s => ({
-                          ...s,
-                          apiKey: e.target.value,
-                          providerSettings: {
-                            ...s.providerSettings,
-                            [s.provider]: { apiKey: e.target.value, model: s.model }
-                          }
-                        }))}
-                        placeholder={
-                          settings.provider === 'groq' ? 'gsk_...' :
-                          settings.provider === 'openai' ? 'sk-...' :
-                          'AIzaSy...'
-                        }
-                        style={{
-                          width: '100%',
-                          padding: '12px 42px 12px 14px',
-                          background: 'var(--bg-input)',
-                          border: '1px solid var(--border-subtle)',
-                          borderRadius: 2,
-                          color: 'var(--ink)',
-                          fontSize: '0.92rem'
-                        }}
+                        id={id}
+                        aria-describedby={describedBy}
+                        type="text"
+                        value={settings.customEndpoint}
+                        onChange={e => setSettings(s => ({ ...s, customEndpoint: e.target.value }))}
+                        placeholder="http://localhost:11434/v1"
+                        style={{ width: '100%', padding: '12px 14px', background: 'var(--bg-input)', border: '1px solid var(--border-subtle)', borderRadius: 2, color: 'var(--ink)', fontSize: '0.92rem' }}
                       />
-                      <button
-                        type="button"
-                        onClick={() => setShowApiKey(!showApiKey)}
-                        style={{
-                          position: 'absolute',
-                          right: 12,
-                          top: '50%',
-                          transform: 'translateY(-50%)',
-                          background: 'transparent',
-                          border: 'none',
-                          color: 'var(--text-muted)',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {showApiKey ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
-                    </div>
-                  )}
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 6 }}>
-                    <Shield size={13} style={{ verticalAlign: 'text-bottom', marginRight: 4 }} /> Keys are saved in your local MongoDB database and sent only to the selected provider.
-                  </div>
-                </div>
+                    ) : (
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          id={id}
+                          aria-describedby={describedBy}
+                          type={showApiKey ? 'text' : 'password'}
+                          value={settings.apiKey}
+                          onChange={e => setSettings(s => ({
+                            ...s,
+                            apiKey: e.target.value,
+                            providerSettings: {
+                              ...s.providerSettings,
+                              [s.provider]: { apiKey: e.target.value, model: s.model }
+                            }
+                          }))}
+                          placeholder={
+                            settings.provider === 'groq' ? 'gsk_...' :
+                            settings.provider === 'openai' ? 'sk-...' :
+                            'AIzaSy...'
+                          }
+                          style={{
+                            width: '100%',
+                            padding: '12px 42px 12px 14px',
+                            background: 'var(--bg-input)',
+                            border: '1px solid var(--border-subtle)',
+                            borderRadius: 2,
+                            color: 'var(--ink)',
+                            fontSize: '0.92rem'
+                          }}
+                        />
+                        <IconButton
+                          label={showApiKey ? 'Hide API key' : 'Show API key'}
+                          title={showApiKey ? 'Hide API key' : 'Show API key'}
+                          pressed={showApiKey}
+                          onClick={() => setShowApiKey(!showApiKey)}
+                          style={{
+                            position: 'absolute',
+                            right: 12,
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            background: 'transparent',
+                            border: 'none',
+                            color: 'var(--text-muted)',
+                            cursor: 'pointer',
+                            padding: 4,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}
+                        >
+                          {showApiKey ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </IconButton>
+                      </div>
+                    )
+                  }
+                </LabeledField>
               )}
             </div>
 
@@ -1096,102 +1120,112 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 24 }}>
               {/* Tutor Persona */}
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 10 }}>
-                  Tutor Persona & Tone
-                </label>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {[
-                    { id: 'friendly', name: 'Friendly Companion', icon: Handshake, desc: 'Warm, encouraging, empathetic, patient' },
-                    { id: 'academic', name: 'Oxford Professor', icon: GraduationCap, desc: 'Formal, eloquent, precise vocabulary and rhetoric' },
-                    { id: 'coach', name: 'Executive Coach', icon: BriefcaseBusiness, desc: 'Direct, energetic, focused on workplace impact' },
-                    { id: 'casual', name: 'Native Friend', icon: Coffee, desc: 'Everyday idioms, colloquial, playful and modern' },
-                  ].map(p => {
-                    const isSelected = settings.tutorPersona === p.id;
-                    return (
-                      <div
-                        key={p.id}
-                        onClick={() => setSettings(s => ({ ...s, tutorPersona: p.id }))}
-                        style={{
-                          padding: '12px 16px',
-                          borderRadius: 2,
-                          background: isSelected ? 'var(--paper-3)' : 'var(--paper-2)',
-                          border: isSelected ? '1px solid var(--blue)' : '1px solid var(--border-subtle)',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center'
-                        }}
-                      >
-                        <div>
-                          <div style={{ fontWeight: 600, fontSize: '0.9rem', color: isSelected ? 'var(--ink)' : 'var(--ink-2)', display: 'flex', alignItems: 'center', gap: 7 }}><p.icon size={15} />{p.name}</div>
-                          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{p.desc}</div>
+              <OptionCardGroup
+                legend="Tutor Persona & Tone"
+                name="tutor-persona"
+                value={settings.tutorPersona || 'friendly'}
+                onChange={tutorPersona => setSettings(s => ({ ...s, tutorPersona }))}
+                containerStyle={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                options={[
+                  { id: 'friendly', name: 'Friendly Companion', icon: Handshake, desc: 'Warm, encouraging, empathetic, patient' },
+                  { id: 'academic', name: 'Oxford Professor', icon: GraduationCap, desc: 'Formal, eloquent, precise vocabulary and rhetoric' },
+                  { id: 'coach', name: 'Executive Coach', icon: BriefcaseBusiness, desc: 'Direct, energetic, focused on workplace impact' },
+                  { id: 'casual', name: 'Native Friend', icon: Coffee, desc: 'Everyday idioms, colloquial, playful and modern' },
+                ].map(p => ({
+                  value: p.id,
+                  cardStyle: ({ selected }) => ({
+                    padding: '12px 16px',
+                    borderRadius: 2,
+                    background: selected ? 'var(--paper-3)' : 'var(--paper-2)',
+                    border: selected ? '1px solid var(--blue)' : '1px solid var(--border-subtle)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center'
+                  }),
+                  content: ({ selected }) => (
+                    <>
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: '0.9rem', color: selected ? 'var(--ink)' : 'var(--ink-2)', display: 'flex', alignItems: 'center', gap: 7 }}>
+                          <p.icon size={15} aria-hidden="true" />
+                          {p.name}
                         </div>
-                        {isSelected && <Check size={16} color="var(--blue)" />}
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{p.desc}</div>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
+                      {selected && <Check size={16} color="var(--blue)" aria-hidden="true" />}
+                    </>
+                  )
+                }))}
+              />
 
               {/* Correction Strictness & Temperature */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 10 }}>
-                  Grammar Correction Strictness
-                </label>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 20 }}>
-                  {[
-                    { id: 'gentle', name: 'Gentle (Fluency First)', icon: Circle, color: 'var(--green)', desc: 'Only fixes major blockers, prioritizes conversational flow' },
-                    { id: 'balanced', name: 'Balanced (Recommended)', icon: CircleDot, color: 'var(--gold)', desc: 'Fixes noticeable errors + offers natural native alternatives' },
-                    { id: 'strict', name: 'Strict (Academic Perfection)', icon: AlertCircle, color: 'var(--accent)', desc: 'Meticulously catches every preposition, idiom & tense slip' },
-                  ].map(st => {
-                    const isSelected = settings.correctionStrictness === st.id;
-                    return (
-                      <div
-                        key={st.id}
-                        onClick={() => setSettings(s => ({ ...s, correctionStrictness: st.id as any }))}
-                        style={{
-                          padding: '12px 16px',
-                          borderRadius: 2,
-                          background: isSelected ? 'var(--paper-3)' : 'var(--paper-2)',
-                          border: isSelected ? '1px solid var(--accent)' : '1px solid var(--border-subtle)',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center'
-                        }}
-                      >
+                <OptionCardGroup<'gentle' | 'balanced' | 'strict'>
+                  legend="Grammar Correction Strictness"
+                  name="correction-strictness"
+                  value={settings.correctionStrictness || 'balanced'}
+                  onChange={correctionStrictness => setSettings(s => ({ ...s, correctionStrictness }))}
+                  fieldsetStyle={{ marginBottom: 20 }}
+                  containerStyle={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                  options={[
+                    { id: 'gentle' as const, name: 'Gentle (Fluency First)', icon: Circle, color: 'var(--green)', desc: 'Only fixes major blockers, prioritizes conversational flow' },
+                    { id: 'balanced' as const, name: 'Balanced (Recommended)', icon: CircleDot, color: 'var(--gold)', desc: 'Fixes noticeable errors + offers natural native alternatives' },
+                    { id: 'strict' as const, name: 'Strict (Academic Perfection)', icon: AlertCircle, color: 'var(--accent)', desc: 'Meticulously catches every preposition, idiom & tense slip' },
+                  ].map(st => ({
+                    value: st.id,
+                    cardStyle: ({ selected }) => ({
+                      padding: '12px 16px',
+                      borderRadius: 2,
+                      background: selected ? 'var(--paper-3)' : 'var(--paper-2)',
+                      border: selected ? '1px solid var(--accent)' : '1px solid var(--border-subtle)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center'
+                    }),
+                    content: ({ selected }) => (
+                      <>
                         <div>
-                          <div style={{ fontWeight: 600, fontSize: '0.9rem', color: isSelected ? 'var(--ink)' : 'var(--ink-2)', display: 'flex', alignItems: 'center', gap: 7 }}><st.icon size={15} color={st.color} />{st.name}</div>
+                          <div style={{ fontWeight: 600, fontSize: '0.9rem', color: selected ? 'var(--ink)' : 'var(--ink-2)', display: 'flex', alignItems: 'center', gap: 7 }}>
+                            <st.icon size={15} color={st.color} aria-hidden="true" />
+                            {st.name}
+                          </div>
                           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{st.desc}</div>
                         </div>
-                        {isSelected && <Check size={16} color="var(--accent)" />}
-                      </div>
-                    );
-                  })}
-                </div>
+                        {selected && <Check size={16} color="var(--accent)" aria-hidden="true" />}
+                      </>
+                    )
+                  }))}
+                />
 
                 {/* Creativity / Temperature Slider */}
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)' }}>AI Creativity / Temperature</span>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--accent-ink)' }}>{settings.temperature ?? 0.7}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0.2"
-                    max="1.0"
-                    step="0.1"
-                    value={settings.temperature ?? 0.7}
-                    onChange={e => setSettings(s => ({ ...s, temperature: parseFloat(e.target.value) }))}
-                    style={{ width: '100%', accentColor: 'var(--accent)', cursor: 'pointer' }}
-                  />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
-                    <span>0.2 (Predictable & Strict)</span>
-                    <span>0.7 (Balanced)</span>
-                    <span>1.0 (Creative & Playful)</span>
-                  </div>
-                </div>
+                <LabeledField
+                  label="AI Creativity / Temperature"
+                  headerStyle={{ marginBottom: 6 }}
+                  labelAside={
+                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--accent-ink)' }}>
+                      {settings.temperature ?? 0.7}
+                    </span>
+                  }
+                >
+                  {({ id }) => (
+                    <>
+                      <input
+                        id={id}
+                        type="range"
+                        min="0.2"
+                        max="1.0"
+                        step="0.1"
+                        value={settings.temperature ?? 0.7}
+                        onChange={e => setSettings(s => ({ ...s, temperature: parseFloat(e.target.value) }))}
+                        style={{ width: '100%', accentColor: 'var(--accent)', cursor: 'pointer' }}
+                      />
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                        <span>0.2 (Predictable & Strict)</span>
+                        <span>0.7 (Balanced)</span>
+                        <span>1.0 (Creative & Playful)</span>
+                      </div>
+                    </>
+                  )}
+                </LabeledField>
               </div>
             </div>
           </div>
@@ -1212,149 +1246,124 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
             </div>
 
             {/* Accent / variant Cards */}
-            <div style={{ marginBottom: 24 }}>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)', marginBottom: 10 }}>
-                Target {language?.name ?? 'Language'} Variant
-              </label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 12 }}>
-                {(language?.variants ?? []).map(acc => {
-                  const isSelected = settings.voiceVariant === acc.code;
-                  return (
-                    <div
-                      key={acc.code}
-                      onClick={() => setSettings(s => ({ ...s, voiceVariant: acc.code }))}
-                      style={{
-                        padding: '16px',
-                        borderRadius: 2,
-                        background: isSelected ? 'var(--paper-3)' : 'var(--paper-2)',
-                        border: isSelected ? '2px solid var(--blue)' : '1px solid var(--border-subtle)',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      <Globe size={24} color={isSelected ? 'var(--blue)' : 'var(--text-muted)'} style={{ marginBottom: 8 }} />
-                      <div style={{ fontWeight: 600, fontSize: '0.92rem', color: isSelected ? 'var(--ink)' : 'var(--ink-2)' }}>{acc.label}</div>
-                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{acc.description}</div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <OptionCardGroup
+              legend={`Target ${language?.name ?? 'Language'} Variant`}
+              name="voice-variant"
+              value={settings.voiceVariant}
+              onChange={voiceVariant => setSettings(s => ({ ...s, voiceVariant }))}
+              fieldsetStyle={{ marginBottom: 24 }}
+              containerStyle={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 12 }}
+              options={(language?.variants ?? []).map(acc => ({
+                value: acc.code,
+                cardStyle: ({ selected }) => ({
+                  padding: '16px',
+                  borderRadius: 2,
+                  background: selected ? 'var(--paper-3)' : 'var(--paper-2)',
+                  border: selected ? '2px solid var(--blue)' : '1px solid var(--border-subtle)',
+                  transition: 'background-color 0.15s ease, border-color 0.15s ease'
+                }),
+                content: ({ selected }) => (
+                  <>
+                    <Globe size={24} color={selected ? 'var(--blue)' : 'var(--text-muted)'} aria-hidden="true" style={{ marginBottom: 8 }} />
+                    <div style={{ fontWeight: 600, fontSize: '0.92rem', color: selected ? 'var(--ink)' : 'var(--ink-2)' }}>{acc.label}</div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{acc.description}</div>
+                  </>
+                )
+              }))}
+            />
 
             {/* Sliders: Rate & Pitch */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: 24, marginBottom: 24 }}>
               {/* Voice Speed */}
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)' }}>Speech Playback Rate</span>
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--blue)' }}>{settings.voiceSpeed}x</span>
-                </div>
-                <input
-                  type="range"
-                  min="0.6"
-                  max="1.4"
-                  step="0.05"
-                  value={settings.voiceSpeed}
-                  onChange={e => setSettings(s => ({ ...s, voiceSpeed: parseFloat(e.target.value) }))}
-                  style={{ width: '100%', accentColor: 'var(--blue)', cursor: 'pointer' }}
-                />
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
-                  <span>0.6x (Beginner Slow)</span>
-                  <span>1.0x (Natural Normal)</span>
-                  <span>1.4x (Fast Native)</span>
-                </div>
-              </div>
+              <LabeledField
+                label="Speech Playback Rate"
+                labelAside={
+                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--blue)' }}>
+                    {settings.voiceSpeed}x
+                  </span>
+                }
+              >
+                {({ id }) => (
+                  <>
+                    <input
+                      id={id}
+                      type="range"
+                      min="0.6"
+                      max="1.4"
+                      step="0.05"
+                      value={settings.voiceSpeed}
+                      onChange={e => setSettings(s => ({ ...s, voiceSpeed: parseFloat(e.target.value) }))}
+                      style={{ width: '100%', accentColor: 'var(--blue)', cursor: 'pointer' }}
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                      <span>0.6x (Beginner Slow)</span>
+                      <span>1.0x (Natural Normal)</span>
+                      <span>1.4x (Fast Native)</span>
+                    </div>
+                  </>
+                )}
+              </LabeledField>
 
               {/* Voice Pitch */}
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-2)' }}>Voice Pitch Tone</span>
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--blue)' }}>{settings.voicePitch ?? 1.0}</span>
-                </div>
-                <input
-                  type="range"
-                  min="0.8"
-                  max="1.2"
-                  step="0.05"
-                  value={settings.voicePitch ?? 1.0}
-                  onChange={e => setSettings(s => ({ ...s, voicePitch: parseFloat(e.target.value) }))}
-                  style={{ width: '100%', accentColor: 'var(--blue)', cursor: 'pointer' }}
-                />
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
-                  <span>0.8 (Deeper)</span>
-                  <span>1.0 (Natural)</span>
-                  <span>1.2 (Higher)</span>
-                </div>
-              </div>
+              <LabeledField
+                label="Voice Pitch Tone"
+                labelAside={
+                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--blue)' }}>
+                    {settings.voicePitch ?? 1.0}
+                  </span>
+                }
+              >
+                {({ id }) => (
+                  <>
+                    <input
+                      id={id}
+                      type="range"
+                      min="0.8"
+                      max="1.2"
+                      step="0.05"
+                      value={settings.voicePitch ?? 1.0}
+                      onChange={e => setSettings(s => ({ ...s, voicePitch: parseFloat(e.target.value) }))}
+                      style={{ width: '100%', accentColor: 'var(--blue)', cursor: 'pointer' }}
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                      <span>0.8 (Deeper)</span>
+                      <span>1.0 (Natural)</span>
+                      <span>1.2 (Higher)</span>
+                    </div>
+                  </>
+                )}
+              </LabeledField>
             </div>
 
             {/* Audio Toggles */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: 16 }}>
               {/* Auto Speak Toggle */}
-              <div
-                onClick={() => setSettings(s => {
-                  const next = { ...s, autoPlayVoice: !s.autoPlayVoice };
-                  speechService.applySettings(next);
-                  return next;
-                })}
-                style={{
-                  padding: '16px',
-                  borderRadius: 2,
-                  background: settings.autoPlayVoice ? 'var(--green-wash)' : 'var(--paper-2)',
-                  border: settings.autoPlayVoice ? '1px solid var(--green)' : '1px solid var(--rule)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between'
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--ink)' }}>Auto-Speak AI Responses</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Automatically plays replies when an AI voice model is connected (or via browser voice)</div>
-                </div>
-                <div style={{
-                  width: 22,
-                  height: 22,
-                  borderRadius: 6,
-                  background: settings.autoPlayVoice ? 'var(--green)' : 'var(--paper-3)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}>
-                  {settings.autoPlayVoice && <Check size={14} color="var(--paper)" />}
-                </div>
-              </div>
+              <ToggleSwitch
+                label="Auto-Speak AI Responses"
+                description="Automatically plays replies when an AI voice model is connected (or via browser voice)"
+                checked={Boolean(settings.autoPlayVoice)}
+                onChange={checked =>
+                  setSettings(s => {
+                    const next = { ...s, autoPlayVoice: checked };
+                    speechService.applySettings(next);
+                    return next;
+                  })
+                }
+                checkedBackground="var(--green-wash)"
+                checkedBorder="1px solid var(--green)"
+                indicatorColor="var(--green)"
+              />
 
               {/* Sound Effects Toggle */}
-              <div
-                onClick={() => setSettings(s => ({ ...s, soundEffects: !s.soundEffects }))}
-                style={{
-                  padding: '16px',
-                  borderRadius: 2,
-                  background: settings.soundEffects ? 'var(--paper-3)' : 'var(--paper-2)',
-                  border: settings.soundEffects ? '1px solid var(--ink)' : '1px solid var(--rule)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between'
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--ink)' }}>Interactive Audio Chimes</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Play subtle feedback chimes on milestones</div>
-                </div>
-                <div style={{
-                  width: 22,
-                  height: 22,
-                  borderRadius: 6,
-                  background: settings.soundEffects ? 'var(--accent)' : 'var(--paper-3)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}>
-                  {settings.soundEffects && <Check size={14} color="var(--paper)" />}
-                </div>
-              </div>
+              <ToggleSwitch
+                label="Interactive Audio Chimes"
+                description="Play subtle feedback chimes on milestones"
+                checked={Boolean(settings.soundEffects)}
+                onChange={checked => setSettings(s => ({ ...s, soundEffects: checked }))}
+                checkedBackground="var(--paper-3)"
+                checkedBorder="1px solid var(--ink)"
+                indicatorColor="var(--accent)"
+              />
             </div>
           </div>
         </div>
