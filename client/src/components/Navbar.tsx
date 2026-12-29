@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { 
   Sparkles, 
   Flame, 
@@ -72,11 +72,34 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSelectLanguage,
   onSelectLevel
 }) => {
+  const mastheadRef = useRef<HTMLElement>(null);
   const activeLanguageName = languages.find(language => language.code === activeLanguage)?.name ?? 'English';
   const tabs = TABS.filter(item => supportsModes || !MODE_TABS.has(item.id));
 
+  useEffect(() => {
+    const el = mastheadRef.current;
+    if (!el) return;
+
+    const updateHeight = () => {
+      const height = Math.ceil(el.getBoundingClientRect().height);
+      if (height > 0) {
+        document.documentElement.style.setProperty('--masthead-height', `${height}px`);
+      }
+    };
+
+    updateHeight();
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(el);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
   return (
-    <header className="masthead">
+    <header ref={mastheadRef} className="masthead">
       <div className="masthead-inner">
         <div className="masthead-top">
           <button

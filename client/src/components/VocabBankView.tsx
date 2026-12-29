@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Bookmark, 
   Volume2, 
@@ -10,6 +10,7 @@ import {
 import { IVocabItem, CEFR } from '../types';
 import { fetchVocab, addVocab, updateVocabMastery, deleteVocab } from '../services/api';
 import { speechService } from '../services/speech';
+import { AccessibleDialog } from './AccessibleDialog';
 
 interface VocabBankViewProps {
   currentLevel: CEFR;
@@ -29,6 +30,8 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
   const [newWord, setNewWord] = useState('');
   const [newDef, setNewDef] = useState('');
   const [newEx, setNewEx] = useState('');
+  const addWordButtonRef = useRef<HTMLButtonElement>(null);
+  const wordInputRef = useRef<HTMLInputElement>(null);
 
   const loadVocab = async () => {
     try {
@@ -42,15 +45,6 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
   useEffect(() => {
     void loadVocab();
   }, [language]);
-
-  useEffect(() => {
-    if (!showAddModal) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setShowAddModal(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showAddModal]);
 
   const handleUpdateMastery = async (id: string, current: 'learning' | 'reviewing' | 'mastered') => {
     const nextMap: Record<string, 'learning' | 'reviewing' | 'mastered'> = {
@@ -124,8 +118,13 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
           </p>
         </div>
 
-        <button onClick={() => setShowAddModal(true)} className="btn-primary">
-          <Plus size={16} /> Add a word
+        <button
+          ref={addWordButtonRef}
+          type="button"
+          onClick={() => setShowAddModal(true)}
+          className="btn-primary"
+        >
+          <Plus size={16} aria-hidden="true" /> Add a word
         </button>
       </div>
 
@@ -182,8 +181,13 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
           <p style={{ color: 'var(--ink-2)', maxWidth: '52ch' }}>
             Save a word from a chat, or add one now. Words you keep will show up here with their level and example.
           </p>
-          <button onClick={() => setShowAddModal(true)} className="btn-secondary" style={{ marginTop: 16 }}>
-            <Plus size={15} /> Add your first word
+          <button
+            type="button"
+            onClick={() => setShowAddModal(true)}
+            className="btn-secondary"
+            style={{ marginTop: 16 }}
+          >
+            <Plus size={15} aria-hidden="true" /> Add your first word
           </button>
         </div>
       ) : (
@@ -265,84 +269,72 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
       )}
 
       {/* Add word */}
-      {showAddModal && (
-        <div
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setShowAddModal(false);
-          }}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(25, 28, 25, 0.55)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-            padding: 20
-          }}
-        >
-          <div role="dialog" aria-modal="true" aria-labelledby="add-word-title" style={{ width: '100%', maxWidth: 460, padding: 28, background: 'var(--paper)', border: '1px solid var(--ink)' }}>
-            <h2 id="add-word-title" style={{ fontSize: '1.4rem', marginBottom: 4 }}>Add a word</h2>
-            <p className="mono" style={{ marginBottom: 18 }}>Saved at level {currentLevel}</p>
+      <AccessibleDialog
+        open={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        labelledBy="add-word-title"
+        initialFocusRef={wordInputRef}
+        returnFocusRef={addWordButtonRef}
+      >
+        <h2 id="add-word-title" style={{ fontSize: '1.4rem', marginBottom: 4 }}>Add a word</h2>
+        <p className="mono" style={{ marginBottom: 18 }}>Saved at level {currentLevel}</p>
 
-            <form onSubmit={handleAddNew}>
-              <div style={{ marginBottom: 14 }}>
-                <label htmlFor="new-word" className="mono" style={{ display: 'block', marginBottom: 5 }}>
-                  Word or phrase
-                </label>
-                <input
-                  id="new-word"
-                  type="text"
-                  required
-                  autoFocus
-                  value={newWord}
-                  onChange={e => setNewWord(e.target.value)}
-                  placeholder="ephemeral"
-                  style={{ width: '100%', padding: '10px 12px' }}
-                />
-              </div>
-
-              <div style={{ marginBottom: 14 }}>
-                <label htmlFor="new-def" className="mono" style={{ display: 'block', marginBottom: 5 }}>
-                  Meaning
-                </label>
-                <input
-                  id="new-def"
-                  type="text"
-                  required
-                  value={newDef}
-                  onChange={e => setNewDef(e.target.value)}
-                  placeholder="lasting for a very short time"
-                  style={{ width: '100%', padding: '10px 12px' }}
-                />
-              </div>
-
-              <div style={{ marginBottom: 22 }}>
-                <label htmlFor="new-ex" className="mono" style={{ display: 'block', marginBottom: 5 }}>
-                  Example sentence
-                </label>
-                <input
-                  id="new-ex"
-                  type="text"
-                  value={newEx}
-                  onChange={e => setNewEx(e.target.value)}
-                  placeholder="Fashions are ephemeral; style endures."
-                  style={{ width: '100%', padding: '10px 12px' }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-                <button type="button" onClick={() => setShowAddModal(false)} className="btn-secondary">
-                  Cancel
-                </button>
-                <button type="submit" className="btn-primary">
-                  Save word
-                </button>
-              </div>
-            </form>
+        <form onSubmit={handleAddNew}>
+          <div style={{ marginBottom: 14 }}>
+            <label htmlFor="new-word" className="mono" style={{ display: 'block', marginBottom: 5 }}>
+              Word or phrase
+            </label>
+            <input
+              ref={wordInputRef}
+              id="new-word"
+              type="text"
+              required
+              value={newWord}
+              onChange={e => setNewWord(e.target.value)}
+              placeholder="ephemeral"
+              style={{ width: '100%', padding: '10px 12px' }}
+            />
           </div>
-        </div>
-      )}
+
+          <div style={{ marginBottom: 14 }}>
+            <label htmlFor="new-def" className="mono" style={{ display: 'block', marginBottom: 5 }}>
+              Meaning
+            </label>
+            <input
+              id="new-def"
+              type="text"
+              required
+              value={newDef}
+              onChange={e => setNewDef(e.target.value)}
+              placeholder="lasting for a very short time"
+              style={{ width: '100%', padding: '10px 12px' }}
+            />
+          </div>
+
+          <div style={{ marginBottom: 22 }}>
+            <label htmlFor="new-ex" className="mono" style={{ display: 'block', marginBottom: 5 }}>
+              Example sentence
+            </label>
+            <input
+              id="new-ex"
+              type="text"
+              value={newEx}
+              onChange={e => setNewEx(e.target.value)}
+              placeholder="Fashions are ephemeral; style endures."
+              style={{ width: '100%', padding: '10px 12px' }}
+            />
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <button type="button" onClick={() => setShowAddModal(false)} className="btn-secondary">
+              Cancel
+            </button>
+            <button type="submit" className="btn-primary">
+              Save word
+            </button>
+          </div>
+        </form>
+      </AccessibleDialog>
     </div>
   );
 };
