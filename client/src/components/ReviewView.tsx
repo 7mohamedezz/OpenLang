@@ -181,7 +181,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
           type="button"
           className="btn-secondary"
           onClick={() => speechService.speak(current.term)}
-          aria-label={`Listen to ${current.term}`}
+          aria-label={`Pronounce ${current.term}`}
           style={{ padding: '8px 13px', fontSize: '0.84rem' }}
         >
           <Volume2 size={16} aria-hidden="true" /> Pronounce

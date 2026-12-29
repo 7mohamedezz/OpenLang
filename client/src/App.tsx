@@ -12,6 +12,8 @@ import {
 } from './types';
 import { useLearningSession, variantFor } from './hooks/useLearningSession';
 import { Navbar, MODE_TABS } from './components/Navbar';
+import { SkipLink } from './components/SkipLink';
+import { useDocumentTitle } from './hooks/useDocumentTitle';
 import { RoadmapView } from './components/RoadmapView';
 import { ReviewView } from './components/ReviewView';
 import { ChatView } from './components/ChatView';
@@ -77,6 +79,8 @@ export const App: React.FC = () => {
 
   const activeLanguageInfo = languages.find(language => language.code === activeLanguage);
   const languageName = activeLanguageInfo?.name ?? 'English';
+
+  useDocumentTitle(activeTab, languageName, selectedLesson?.title);
 
   const handleBootstrap = useCallback(async (languageOverride?: string) => {
     const result = await bootstrap(languageOverride);
@@ -184,6 +188,8 @@ export const App: React.FC = () => {
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <SkipLink />
+
       {/* Top Navbar */}
       <Navbar
         activeTab={activeTab}
@@ -200,7 +206,7 @@ export const App: React.FC = () => {
       />
 
       {/* Main Content Area */}
-      <main style={{ flex: 1 }}>
+      <main id="main-content" tabIndex={-1} style={{ flex: 1 }}>
         {roadmapLevels.length === 0 && (loadError || languages.length === 0) ? (
           loadError ? (
             <div className="page page--narrow" role="alert">
