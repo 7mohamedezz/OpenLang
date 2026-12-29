@@ -20,10 +20,6 @@ import {
 import { CEFR_LEVELS, Course, LearningModes, Lesson, VocabEntry } from '../content/types';
 import { compactConversationSummary, filterChatModels, generateAITutorResponse, testAIConnection } from '../services/aiService';
 import { formatMemoryForPrompt, getLearnerMemorySummary } from '../services/memoryService';
-<<<<<<< HEAD
-import { newSrsState, scheduleReview } from '../services/srs';
-import { evaluateSpeech, gradeExercise } from '../services/grading';
-=======
 import {
   masteryLevelForStrength,
   newSrsState,
@@ -32,8 +28,7 @@ import {
   savedVocabItemId,
   scheduleReview
 } from '../services/srs';
-import { gradeExercise } from '../services/grading';
->>>>>>> pr-2
+import { evaluateSpeech, gradeExercise } from '../services/grading';
 
 export const apiRouter = Router();
 

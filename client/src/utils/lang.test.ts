@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getLangDir, isRtlLang, normalizeLangTag } from './lang';
+import { getLangDir, isRtlLang, normalizeLangTag } from './lang.ts';
 
 test('normalizeLangTag accepts and canonicalizes BCP 47 codes', () => {
   assert.equal(normalizeLangTag('en'), 'en');
