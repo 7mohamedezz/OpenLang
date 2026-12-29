@@ -17,6 +17,7 @@ import { IChatMessage, ILesson, CEFR, IEnrollment } from '../types';
 import { getErrorMessage, sendChatMessage, addVocab, fetchThread, saveThread, clearThread } from '../services/api';
 import { speechService } from '../services/speech';
 import { RequestErrorBanner } from './RequestErrorBanner';
+import { IconButton } from './ui';
 
 interface ChatViewProps {
   initialLesson?: ILesson | null;
@@ -379,13 +380,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     {isUser ? 'You' : 'Tutor'}
                   </div>
                   {!isUser && (
-                    <button
+                    <IconButton
+                      label="Listen to pronunciation"
+                      title="Listen to pronunciation"
                       onClick={() => speechService.speak(msg.content)}
                       style={{ background: 'transparent', border: 'none', color: 'var(--ink-3)', cursor: 'pointer', float: 'right', marginLeft: 10, padding: 2 }}
-                      title="Listen to pronunciation"
                     >
                       <Volume2 size={15} />
-                    </button>
+                    </IconButton>
                   )}
                   <div style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</div>
                 </div>
@@ -437,14 +439,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         <span style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '0.9rem' }}>{v.word}</span>
                         <span className="mono" style={{ fontSize: '0.62rem' }}>{v.level}</span>
                         <span style={{ color: 'var(--ink-2)' }}>{v.definition}</span>
-                        <button
+                        <IconButton
+                          label={isSaved ? 'Saved to vocabulary' : `Save ${v.word} to vocabulary`}
                           onClick={() => handleSaveVocab(v.word, v.definition)}
                           disabled={isSaved}
-                          aria-label={isSaved ? 'Saved to vocabulary' : `Save ${v.word} to vocabulary`}
                           style={{ background: 'transparent', border: 'none', color: isSaved ? 'var(--green)' : 'var(--ink-3)', cursor: isSaved ? 'default' : 'pointer', display: 'flex', alignItems: 'center', padding: 0 }}
                         >
                           {isSaved ? <CheckCircle2 size={12} /> : <BookmarkPlus size={12} />}
-                        </button>
+                        </IconButton>
                       </div>
                     );
                   })}
@@ -495,7 +497,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
       {/* Composer */}
       <div style={{ borderTop: '1px solid var(--ink)', paddingTop: 14, display: 'flex', alignItems: 'center', gap: 10 }}>
-        <button
+        <IconButton
+          label={isListening ? 'Stop listening' : 'Start voice input'}
+          title={isListening ? 'Listening — click to stop' : 'Speak your answer'}
+          pressed={isListening}
           onClick={toggleVoiceInput}
           className={isListening ? 'pulse-listening' : ''}
           style={{
@@ -511,11 +516,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
             cursor: 'pointer',
             flexShrink: 0
           }}
-          title={isListening ? 'Listening — click to stop' : 'Speak your answer'}
-          aria-label={isListening ? 'Stop listening' : 'Start voice input'}
         >
           {isListening ? <MicOff size={18} /> : <Mic size={18} />}
-        </button>
+        </IconButton>
 
         <input
           type="text"
@@ -532,15 +535,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
           style={{ flex: 1, padding: '11px 14px' }}
         />
 
-        <button
+        <IconButton
+          label="Send message"
           onClick={() => handleSendMessage()}
           disabled={!inputValue.trim() || isLoading}
           className="btn-primary"
           style={{ height: 42, width: 46, padding: 0, flexShrink: 0 }}
-          aria-label="Send message"
         >
           <Send size={16} />
-        </button>
+        </IconButton>
       </div>
     </div>
   );
