@@ -10,9 +10,10 @@ import {
   Sparkles,
   RotateCcw,
   Eye,
-  Flag
+  Flag,
+  VolumeX
 } from 'lucide-react';
-import { ILesson, IExercise, IEnrollment, IVocabEntry, IGrammarPoint } from '../types';
+import { ILesson, IExercise, IEnrollment, IVocabEntry, IGrammarPoint, ISpeechFeedback } from '../types';
 import { checkExercise, addToReview } from '../services/api';
 import { speechService } from '../services/speech';
 
@@ -58,6 +59,40 @@ const STEP_LABELS: Record<Step, string> = {
   done: 'Finish'
 };
 
+function formatSpeechError(error: unknown): string {
+  if (typeof error === 'string') {
+    return error.trim() || 'Speech recognition is unavailable. Choose "Can\'t speak now" to continue.';
+  }
+  if (error && typeof error === 'object' && 'error' in error && typeof (error as { error?: unknown }).error === 'string') {
+    const code = (error as { error: string }).error;
+    switch (code) {
+      case 'aborted':
+        return '';
+      case 'not-allowed':
+      case 'service-not-allowed':
+        return 'Microphone permission was denied. Allow microphone access or choose "Can\'t speak now".';
+      case 'no-speech':
+        return 'No speech was detected. Try speaking clearly into your microphone.';
+      case 'audio-capture':
+        return 'No microphone was found. Check your audio input or choose "Can\'t speak now".';
+      case 'network':
+        return 'Speech recognition network error. Try again or choose "Can\'t speak now".';
+      default:
+        return `Speech recognition error (${code}). Try again or choose "Can't speak now".`;
+    }
+  }
+  if (error instanceof Error) {
+    if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+      return 'Microphone permission was denied. Allow microphone access or choose "Can\'t speak now".';
+    }
+    if (error.name === 'NotFoundError') {
+      return 'No microphone was found. Check your audio input or choose "Can\'t speak now".';
+    }
+    return error.message || 'Could not record audio. Try again or choose "Can\'t speak now".';
+  }
+  return 'Speech recognition failed. Try again or choose "Can\'t speak now".';
+}
+
 export const LessonView: React.FC<LessonViewProps> = ({
   lesson,
   language,
@@ -84,7 +119,12 @@ export const LessonView: React.FC<LessonViewProps> = ({
   const [pairs, setPairs] = useState<[string, string][]>([]);
   const [heard, setHeard] = useState('');
   const [listening, setListening] = useState(false);
-  const [result, setResult] = useState<{ correct: boolean; explanation?: string } | null>(null);
+  const [speechError, setSpeechError] = useState('');
+  const [result, setResult] = useState<{
+    correct: boolean;
+    explanation?: string;
+    speechFeedback?: ISpeechFeedback;
+  } | null>(null);
   const [showAnswer, setShowAnswer] = useState(false);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState('');
@@ -105,6 +145,9 @@ export const LessonView: React.FC<LessonViewProps> = ({
   // shortcut: the reset lands one frame after the new exercise renders, so a stale
   // token chip can flash once; move the answer state into a keyed child if that ever shows.
   useEffect(() => {
+    speechService.stopListening();
+    setListening(false);
+    setSpeechError('');
     setText('');
     setOption(null);
     setResult(null);
@@ -115,6 +158,9 @@ export const LessonView: React.FC<LessonViewProps> = ({
     setPickedLeft(null);
     setPairs([]);
     setPool(exercise?.type === 'order-words' ? exercise.tokens.map((_, index) => index) : []);
+    return () => {
+      speechService.stopListening();
+    };
   }, [exercise?.id]);
 
   const answerFor = (item: IExercise): string => {
@@ -126,7 +172,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
       case 'match':
         return JSON.stringify(pairs);
       case 'speak':
-        return item.targetText;
+        return heard.trim();
       default:
         return text;
     }
@@ -142,7 +188,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
       case 'match':
         return pairs.length === exercise.pairs.length;
       case 'speak':
-        return true;
+        return heard.trim().length > 0 && !listening;
       default:
         return text.trim().length > 0;
     }
@@ -175,7 +221,11 @@ export const LessonView: React.FC<LessonViewProps> = ({
         exerciseId: exercise.id,
         answer: answerFor(exercise)
       });
-      setResult({ correct: response.correct, explanation: response.explanation });
+      setResult({
+        correct: response.correct,
+        explanation: response.explanation,
+        speechFeedback: response.speechFeedback
+      });
       if (response.correct) setScore(value => value + 1);
       onProgress(response.progress);
       speechService.playAudioChime(response.correct ? 'correct' : 'error');
@@ -196,6 +246,9 @@ export const LessonView: React.FC<LessonViewProps> = ({
   };
 
   const handleRetry = () => {
+    speechService.stopListening();
+    setListening(false);
+    setSpeechError('');
     setResult(null);
     setShowAnswer(false);
     setText('');
@@ -205,6 +258,13 @@ export const LessonView: React.FC<LessonViewProps> = ({
     setPickedLeft(null);
     setPairs([]);
     setHeard('');
+  };
+
+  const handleSkipSpeaking = () => {
+    speechService.stopListening();
+    setListening(false);
+    setSpeechError('');
+    handleNextExercise();
   };
 
   const correctAnswer = exercise
@@ -225,10 +285,18 @@ export const LessonView: React.FC<LessonViewProps> = ({
       setListening(false);
       return;
     }
+    setSpeechError('');
     speechService.startListening(
-      transcript => setHeard(transcript),
+      transcript => {
+        setHeard(transcript);
+        setSpeechError('');
+      },
       state => setListening(state),
-      () => setListening(false)
+      error => {
+        setListening(false);
+        const message = formatSpeechError(error);
+        if (message) setSpeechError(message);
+      }
     );
   };
 
@@ -457,19 +525,78 @@ export const LessonView: React.FC<LessonViewProps> = ({
 
             {exercise.type === 'speak' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.15rem' }}>{exercise.targetText}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  {result?.speechFeedback?.words.length ? (
+                    <span
+                      style={{
+                        fontFamily: 'var(--font-display)',
+                        fontSize: '1.15rem',
+                        display: 'inline-flex',
+                        flexWrap: 'wrap',
+                        gap: '4px 6px',
+                        lineHeight: 1.5
+                      }}
+                      aria-label={exercise.targetText}
+                    >
+                      {result.speechFeedback.words.map((item, idx) => (
+                        <span
+                          key={`${item.word}-${idx}`}
+                          style={{
+                            padding: '1px 5px',
+                            borderRadius: 'var(--radius-sm)',
+                            background: item.matched ? 'var(--green-wash)' : 'var(--accent-wash)',
+                            color: item.matched ? 'var(--green)' : 'var(--accent-ink)',
+                            borderBottom: item.matched ? '2px solid var(--green)' : '2px dashed var(--accent)'
+                          }}
+                        >
+                          {item.word}
+                        </span>
+                      ))}
+                    </span>
+                  ) : (
+                    <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.15rem' }}>{exercise.targetText}</span>
+                  )}
                   <button type="button" onClick={() => speechService.speak(exercise.targetText)} aria-label="Listen to the sentence" style={{ background: 'none', border: 0, cursor: 'pointer', color: 'var(--blue)' }}>
                     <Volume2 size={16} />
                   </button>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <button type="button" className={listening ? 'btn-primary' : 'btn-secondary'} onClick={toggleListening}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className={listening ? 'btn-primary' : 'btn-secondary'}
+                    onClick={toggleListening}
+                    disabled={result !== null}
+                  >
                     {listening ? <MicOff size={15} aria-hidden="true" /> : <Mic size={15} aria-hidden="true" />}
                     {listening ? 'Stop' : 'Record yourself'}
                   </button>
+                  {!result?.correct && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={handleSkipSpeaking}
+                      disabled={checking}
+                    >
+                      <VolumeX size={15} aria-hidden="true" />
+                      Can&apos;t speak now
+                    </button>
+                  )}
                   {heard && <span className="mono">heard: {heard}</span>}
                 </div>
+                {speechError && (
+                  <div
+                    role="alert"
+                    style={{
+                      padding: '10px 14px',
+                      borderLeft: '3px solid var(--accent)',
+                      background: 'var(--accent-wash)',
+                      color: 'var(--accent-ink)',
+                      fontSize: '0.86rem'
+                    }}
+                  >
+                    {speechError}
+                  </div>
+                )}
                 {exercise.translations?.[nativeLanguage] && (
                   <span className="mono">means: {exercise.translations[nativeLanguage]}</span>
                 )}
@@ -509,6 +636,12 @@ export const LessonView: React.FC<LessonViewProps> = ({
                   : <XCircle size={16} style={{ color: 'var(--accent)', flexShrink: 0, marginTop: 2 }} aria-hidden="true" />}
                 <div>
                   <div style={{ fontWeight: 600 }}>{result.correct ? 'Correct' : 'Not quite'}</div>
+                  {result.speechFeedback && (
+                    <p style={{ fontSize: '0.88rem', color: 'var(--ink-2)', marginTop: 3 }}>
+                      Matched {result.speechFeedback.matchedCount} of {result.speechFeedback.totalCount} words ({Math.round(result.speechFeedback.score * 100)}%).
+                      {!result.correct && ' Highlighted red words were missed or unclear.'}
+                    </p>
+                  )}
                   {result.explanation && (
                     <p style={{ fontSize: '0.9rem', color: 'var(--ink-2)', marginTop: 3 }}>{result.explanation}</p>
                   )}

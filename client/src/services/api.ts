@@ -20,7 +20,8 @@ import {
   IThreadMetadata,
   IConversationThread,
   IThreadSummary,
-  ILearnerMemorySummary
+  ILearnerMemorySummary,
+  ISpeechFeedback
 } from '../types';
 
 const API_BASE = '/api';
@@ -98,7 +99,13 @@ export async function checkExercise(params: {
   lessonId: string;
   exerciseId: string;
   answer: string;
-}): Promise<{ correct: boolean; xpAwarded: number; explanation?: string; progress: IEnrollment }> {
+}): Promise<{
+  correct: boolean;
+  xpAwarded: number;
+  explanation?: string;
+  speechFeedback?: ISpeechFeedback;
+  progress: IEnrollment;
+}> {
   const { language, lessonId, exerciseId, answer } = params;
   const res = await apiFetch(
     `/courses/${encodeURIComponent(language)}/lessons/${encodeURIComponent(lessonId)}/exercises/${encodeURIComponent(exerciseId)}/check`,
