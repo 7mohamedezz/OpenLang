@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newSrsState, scheduleReview } from './srs';
+import {
+  masteryLevelForStrength,
+  newSrsState,
+  parseSavedVocabItemId,
+  savedVocabItemId,
+  scheduleReview
+} from './srs';
 
 test('a correct answer strengthens the item and delays the next review', () => {
   const now = new Date('2026-01-01T00:00:00Z');
@@ -26,4 +32,22 @@ test('strength is clamped to 1', () => {
   const now = new Date();
   const next = scheduleReview({ strength: 0.95, dueAt: now, attempts: 9, correct: 9 }, true, now);
   assert.ok(next.strength <= 1);
+});
+
+test('savedVocabItemId and parseSavedVocabItemId round-trip valid ObjectIds and reject others', () => {
+  const id = '507f1f77bcf86cd799439011';
+  const reviewId = savedVocabItemId(id);
+  assert.equal(reviewId, `saved:${id}`);
+  assert.equal(parseSavedVocabItemId(reviewId), id);
+  assert.equal(parseSavedVocabItemId('en-a1-v1'), null);
+  assert.equal(parseSavedVocabItemId('saved:not-an-object-id'), null);
+});
+
+test('masteryLevelForStrength maps SRS strength to learning, reviewing, and mastered', () => {
+  assert.equal(masteryLevelForStrength(0), 'learning');
+  assert.equal(masteryLevelForStrength(0.39), 'learning');
+  assert.equal(masteryLevelForStrength(0.4), 'reviewing');
+  assert.equal(masteryLevelForStrength(0.74), 'reviewing');
+  assert.equal(masteryLevelForStrength(0.75), 'mastered');
+  assert.equal(masteryLevelForStrength(1), 'mastered');
 });

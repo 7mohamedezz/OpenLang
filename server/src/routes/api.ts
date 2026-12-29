@@ -20,8 +20,20 @@ import {
 import { CEFR_LEVELS, Course, LearningModes, Lesson, VocabEntry } from '../content/types';
 import { compactConversationSummary, filterChatModels, generateAITutorResponse, testAIConnection } from '../services/aiService';
 import { formatMemoryForPrompt, getLearnerMemorySummary } from '../services/memoryService';
+<<<<<<< HEAD
 import { newSrsState, scheduleReview } from '../services/srs';
 import { evaluateSpeech, gradeExercise } from '../services/grading';
+=======
+import {
+  masteryLevelForStrength,
+  newSrsState,
+  parseSavedVocabItemId,
+  SAVED_VOCAB_PREFIX,
+  savedVocabItemId,
+  scheduleReview
+} from '../services/srs';
+import { gradeExercise } from '../services/grading';
+>>>>>>> pr-2
 
 export const apiRouter = Router();
 
@@ -213,6 +225,9 @@ apiRouter.get('/bootstrap', handle(async (req, res) => {
   const activeLanguage = resolveBootstrapLanguage(langQuery, settings.activeLanguage, LANGUAGES);
   const course = getCourse(activeLanguage);
 
+  await ensureSavedVocabEnrolled(userId, activeLanguage);
+  await pruneOrphanedSavedProgress(userId, activeLanguage);
+
   const [progress, dueCount, solvedItems] = await Promise.all([
     getOrCreateEnrollment(userId, activeLanguage),
     ItemProgress.countDocuments({
@@ -364,6 +379,15 @@ async function recordItemResult(
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
 
+  // Keep saved vocabulary bank mastery in sync with SRS memory strength.
+  const savedVocabId = kind === 'vocab' ? parseSavedVocabItemId(itemId) : null;
+  if (savedVocabId) {
+    await VocabItem.updateOne(
+      { _id: savedVocabId, userId, language },
+      { $set: { masteryLevel: masteryLevelForStrength(scheduled.strength) } }
+    );
+  }
+
   // Award XP the first time an item is answered correctly, so it cannot be farmed.
   // Vocabulary reviews are self-graded, so only exercises pay out.
   const xpAwarded = correct && kind === 'exercise' && base.correct === 0 ? ATTEMPT_XP : 0;
@@ -465,7 +489,93 @@ apiRouter.post('/courses/:lang/lessons/:lessonId/exercises/:exerciseId/check', h
 // Vocabulary review (SRS queue)
 // ---------------------------------------------------------------------------
 
-// Adds a lesson word to the review queue. Already-tracked words keep their schedule.
+async function enrollSavedVocabItem(userId: string, language: string, vocabId: string) {
+  const itemId = savedVocabItemId(vocabId);
+  const initial = newSrsState();
+  return ItemProgress.findOneAndUpdate(
+    { userId, language, kind: 'vocab', itemId },
+    {
+      $setOnInsert: {
+        userId,
+        language,
+        kind: 'vocab',
+        itemId,
+        ...initial,
+        lastSeenAt: initial.dueAt
+      }
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  ).select('dueAt strength').lean();
+}
+
+// Lazily enrolls any pre-existing unmastered saved words that do not yet have an SRS schedule.
+async function ensureSavedVocabEnrolled(userId: string, language: string): Promise<void> {
+  const unmastered = await VocabItem.find({
+    userId,
+    language,
+    masteryLevel: { $ne: 'mastered' }
+  }).select('_id').lean();
+  if (unmastered.length === 0) return;
+
+  const itemIds = unmastered.map(doc => savedVocabItemId(String(doc._id)));
+  const existing = await ItemProgress.find({
+    userId,
+    language,
+    kind: 'vocab',
+    itemId: { $in: itemIds }
+  }).select('itemId').lean();
+  const existingSet = new Set(existing.map(doc => doc.itemId));
+  const missing = itemIds.filter(id => !existingSet.has(id));
+  if (missing.length === 0) return;
+
+  const initial = newSrsState();
+  await ItemProgress.bulkWrite(
+    missing.map(itemId => ({
+      updateOne: {
+        filter: { userId, language, kind: 'vocab', itemId },
+        update: {
+          $setOnInsert: {
+            userId,
+            language,
+            kind: 'vocab',
+            itemId,
+            ...initial,
+            lastSeenAt: initial.dueAt
+          }
+        },
+        upsert: true
+      }
+    })),
+    { ordered: false }
+  );
+}
+
+// Removes orphaned saved-word SRS records whose underlying VocabItem was deleted.
+async function pruneOrphanedSavedProgress(userId: string, language: string): Promise<void> {
+  const savedProgress = await ItemProgress.find({
+    userId,
+    language,
+    kind: 'vocab',
+    itemId: { $regex: `^${SAVED_VOCAB_PREFIX}` }
+  }).select('_id itemId').lean();
+  if (savedProgress.length === 0) return;
+
+  const parsed = savedProgress.map(doc => ({ docId: doc._id, vocabId: parseSavedVocabItemId(doc.itemId) }));
+  const validVocabIds = parsed.map(entry => entry.vocabId).filter((id): id is string => Boolean(id));
+  const existingVocab = validVocabIds.length > 0
+    ? await VocabItem.find({ _id: { $in: validVocabIds }, userId, language }).select('_id').lean()
+    : [];
+  const existingVocabIds = new Set(existingVocab.map(doc => String(doc._id)));
+
+  const orphanIds = parsed
+    .filter(entry => !entry.vocabId || !existingVocabIds.has(entry.vocabId))
+    .map(entry => entry.docId);
+  if (orphanIds.length > 0) {
+    await ItemProgress.deleteMany({ _id: { $in: orphanIds } });
+  }
+}
+
+// Adds a lesson or saved word to the review queue. Already-tracked words keep their schedule.
 apiRouter.post('/progress/:lang/review/add', handle(async (req, res) => {
   const course = loadCourse(req, res);
   if (!course) return;
@@ -475,12 +585,19 @@ apiRouter.post('/progress/:lang/review/add', handle(async (req, res) => {
     res.status(400).json({ error: 'itemId is required.' });
     return;
   }
-  if (!vocabularyIndex(course).has(itemId)) {
+
+  const userId = res.locals.userId as string;
+  const savedVocabId = parseSavedVocabItemId(itemId);
+  const isKnownLessonWord = vocabularyIndex(course).has(itemId);
+  const isKnownSavedWord = savedVocabId
+    ? Boolean(await VocabItem.exists({ _id: savedVocabId, userId, language: course.language }))
+    : false;
+
+  if (!isKnownLessonWord && !isKnownSavedWord) {
     res.status(400).json({ error: 'Unknown vocabulary item for this language.' });
     return;
   }
 
-  const userId = res.locals.userId as string;
   const existing = await ItemProgress.findOne({ userId, language: course.language, kind: 'vocab', itemId });
   if (existing) {
     res.json({ success: true, added: false, dueAt: existing.dueAt });
@@ -502,6 +619,9 @@ apiRouter.get('/progress/:lang/review', handle(async (req, res) => {
   if (!course) return;
 
   const userId = res.locals.userId as string;
+  await ensureSavedVocabEnrolled(userId, course.language);
+  await pruneOrphanedSavedProgress(userId, course.language);
+
   const limit = clamp(Number(req.query.limit), 1, 50, 20);
   const filter = { userId, language: course.language, kind: 'vocab', dueAt: { $lte: new Date() } };
 
@@ -512,10 +632,55 @@ apiRouter.get('/progress/:lang/review', handle(async (req, res) => {
   ]);
 
   const index = vocabularyIndex(course);
-  const items = due.map(item => {
+  const savedIds = due
+    .map(item => parseSavedVocabItemId(item.itemId))
+    .filter((id): id is string => Boolean(id));
+  const savedVocabDocs = savedIds.length > 0
+    ? await VocabItem.find({ _id: { $in: savedIds }, userId, language: course.language }).lean()
+    : [];
+  const savedVocabMap = new Map(savedVocabDocs.map(doc => [String(doc._id), doc]));
+
+  const items: Array<{
+    itemId: string;
+    source: 'lesson' | 'saved';
+    strength: number;
+    attempts: number;
+    correct: number;
+    lastSeenAt: Date;
+    dueAt: Date;
+    term: string;
+    definition?: string;
+    translation?: string;
+    translations?: VocabEntry['translations'];
+    example?: string;
+    exampleTranslations?: VocabEntry['exampleTranslations'];
+  }> = [];
+
+  for (const item of due) {
+    const savedId = parseSavedVocabItemId(item.itemId);
+    if (savedId) {
+      const vocab = savedVocabMap.get(savedId);
+      if (!vocab) continue;
+      items.push({
+        itemId: item.itemId,
+        source: 'saved',
+        strength: item.strength,
+        attempts: item.attempts,
+        correct: item.correct,
+        lastSeenAt: item.lastSeenAt,
+        dueAt: item.dueAt,
+        term: vocab.word,
+        definition: vocab.definition,
+        translation: vocab.translation?.trim() || undefined,
+        example: vocab.exampleSentence?.trim() || undefined
+      });
+      continue;
+    }
+
     const entry = index.get(item.itemId);
-    return {
+    items.push({
       itemId: item.itemId,
+      source: 'lesson',
       strength: item.strength,
       attempts: item.attempts,
       correct: item.correct,
@@ -526,8 +691,8 @@ apiRouter.get('/progress/:lang/review', handle(async (req, res) => {
       translations: entry?.translations,
       example: entry?.example,
       exampleTranslations: entry?.exampleTranslations
-    };
-  });
+    });
+  }
 
   res.json({ success: true, dueCount, trackedCount, items });
 }));
@@ -678,8 +843,35 @@ function requestedLanguage(req: Request, res: Response): string | null {
 apiRouter.get('/vocab', handle(async (req, res) => {
   const language = requestedLanguage(req, res);
   if (!language) return;
-  const items = await VocabItem.find({ userId: res.locals.userId as string, language }).sort({ createdAt: -1 });
-  res.json({ success: true, items });
+  const userId = res.locals.userId as string;
+  await ensureSavedVocabEnrolled(userId, language);
+
+  const items = await VocabItem.find({ userId, language }).sort({ createdAt: -1 }).lean();
+  const progressDocs = items.length > 0
+    ? await ItemProgress.find({
+        userId,
+        language,
+        kind: 'vocab',
+        itemId: { $in: items.map(item => savedVocabItemId(String(item._id))) }
+      }).select('itemId dueAt strength').lean()
+    : [];
+  const progressByItemId = new Map(progressDocs.map(doc => [doc.itemId, doc]));
+  const now = Date.now();
+
+  let dueCount = 0;
+  const enrichedItems = items.map(item => {
+    const progress = progressByItemId.get(savedVocabItemId(String(item._id)));
+    const isDue = Boolean(progress && new Date(progress.dueAt).getTime() <= now);
+    if (isDue) dueCount += 1;
+    return {
+      ...item,
+      dueAt: progress?.dueAt,
+      strength: progress?.strength,
+      isDue
+    };
+  });
+
+  res.json({ success: true, items: enrichedItems, dueCount });
 }));
 
 apiRouter.post('/vocab', handle(async (req, res) => {
@@ -694,8 +886,28 @@ apiRouter.post('/vocab', handle(async (req, res) => {
   const userId = res.locals.userId as string;
   const existing = await VocabItem.findOne({ userId, language, word: word.trim() });
   if (existing) {
-    const enrollment = await getOrCreateEnrollment(userId, language);
-    res.json({ success: true, item: existing, progress: enrollment });
+    if (existing.masteryLevel !== 'mastered') {
+      await enrollSavedVocabItem(userId, language, String(existing._id));
+    }
+    const [enrollment, itemProgress] = await Promise.all([
+      getOrCreateEnrollment(userId, language),
+      ItemProgress.findOne({
+        userId,
+        language,
+        kind: 'vocab',
+        itemId: savedVocabItemId(String(existing._id))
+      }).select('dueAt strength').lean()
+    ]);
+    res.json({
+      success: true,
+      item: {
+        ...existing.toObject(),
+        dueAt: itemProgress?.dueAt,
+        strength: itemProgress?.strength,
+        isDue: Boolean(itemProgress && new Date(itemProgress.dueAt).getTime() <= Date.now())
+      },
+      progress: enrollment
+    });
     return;
   }
 
@@ -710,11 +922,22 @@ apiRouter.post('/vocab', handle(async (req, res) => {
     masteryLevel: 'learning'
   });
 
+  const progress = await enrollSavedVocabItem(userId, language, String(item._id));
+
   const enrollment = await getOrCreateEnrollment(userId, language);
   enrollment.wordsLearned += 1;
   touchStreak(enrollment);
   await enrollment.save();
-  res.json({ success: true, item, progress: enrollment });
+  res.json({
+    success: true,
+    item: {
+      ...item.toObject(),
+      dueAt: progress?.dueAt,
+      strength: progress?.strength ?? 0,
+      isDue: Boolean(progress && new Date(progress.dueAt).getTime() <= Date.now())
+    },
+    progress: enrollment
+  });
 }));
 
 apiRouter.patch('/vocab/:id/mastery', handle(async (req, res) => {
@@ -723,8 +946,9 @@ apiRouter.patch('/vocab/:id/mastery', handle(async (req, res) => {
     res.status(400).json({ error: 'Invalid masteryLevel.' });
     return;
   }
+  const userId = res.locals.userId as string;
   const item = await VocabItem.findOneAndUpdate(
-    { _id: req.params.id, userId: res.locals.userId as string },
+    { _id: req.params.id, userId },
     { masteryLevel },
     { new: true }
   );
@@ -732,15 +956,41 @@ apiRouter.patch('/vocab/:id/mastery', handle(async (req, res) => {
     res.status(404).json({ error: 'Word not found.' });
     return;
   }
-  res.json({ success: true, item });
+  let itemProgress: { dueAt?: Date; strength?: number } | null = null;
+  if (masteryLevel !== 'mastered') {
+    itemProgress = await enrollSavedVocabItem(userId, item.language, String(item._id));
+  } else {
+    await ItemProgress.deleteMany({
+      userId,
+      language: item.language,
+      kind: 'vocab',
+      itemId: savedVocabItemId(String(item._id))
+    });
+  }
+  res.json({
+    success: true,
+    item: {
+      ...item.toObject(),
+      dueAt: itemProgress?.dueAt,
+      strength: itemProgress?.strength,
+      isDue: Boolean(itemProgress?.dueAt && new Date(itemProgress.dueAt).getTime() <= Date.now())
+    }
+  });
 }));
 
 apiRouter.delete('/vocab/:id', handle(async (req, res) => {
-  const result = await VocabItem.deleteOne({ _id: req.params.id, userId: res.locals.userId as string });
-  if (result.deletedCount === 0) {
+  const userId = res.locals.userId as string;
+  const deleted = await VocabItem.findOneAndDelete({ _id: req.params.id, userId });
+  if (!deleted) {
     res.status(404).json({ error: 'Word not found.' });
     return;
   }
+  await ItemProgress.deleteMany({
+    userId,
+    language: deleted.language,
+    kind: 'vocab',
+    itemId: savedVocabItemId(String(deleted._id))
+  });
   res.json({ success: true });
 }));
 

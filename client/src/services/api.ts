@@ -243,10 +243,15 @@ export async function sendChatMessage(params: {
   };
 }
 
-export async function fetchVocab(language: string): Promise<IVocabItem[]> {
+export async function fetchVocabBank(language: string): Promise<{ items: IVocabItem[]; dueCount: number }> {
   const res = await apiFetch(`/vocab?language=${encodeURIComponent(language)}`);
   const data = await readJson<any>(res, 'Failed to load vocabulary');
-  return data.items || [];
+  return { items: data.items || [], dueCount: data.dueCount || 0 };
+}
+
+export async function fetchVocab(language: string): Promise<IVocabItem[]> {
+  const { items } = await fetchVocabBank(language);
+  return items;
 }
 
 export async function addVocab(item: {

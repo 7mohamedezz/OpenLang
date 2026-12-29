@@ -254,6 +254,7 @@ export const App: React.FC = () => {
             onProgress={applyProgress}
             onDueChange={setDueCount}
             onGoToRoadmap={() => setActiveTab('roadmap')}
+            onGoToVocab={() => setActiveTab('vocab')}
           />
         )}
 
@@ -266,6 +267,7 @@ export const App: React.FC = () => {
             onLessonCompleted={handleLessonCompleted}
             onLessonClosed={() => setSelectedLesson(null)}
             onProgressUpdate={applyProgress}
+            onReviewUpdated={refreshDueCount}
             onOpenSettings={() => setActiveTab('settings')}
           />
         )}
@@ -323,6 +325,8 @@ export const App: React.FC = () => {
             currentLevel={progress?.cefrLevel || 'A1'}
             language={activeLanguage}
             onProgressUpdate={applyProgress}
+            onReviewUpdated={refreshDueCount}
+            onOpenReview={() => setActiveTab('review')}
           />
         )}
 

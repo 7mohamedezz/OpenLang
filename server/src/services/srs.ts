@@ -25,6 +25,27 @@ export function scheduleReview(state: SrsState, correct: boolean, now: Date = ne
   return { strength, dueAt: new Date(now.getTime() + intervalDays * DAY), attempts, correct: correctCount };
 }
 
+export type VocabMasteryLevel = 'learning' | 'reviewing' | 'mastered';
+
+export const SAVED_VOCAB_PREFIX = 'saved:';
+const OBJECT_ID_PATTERN = /^[a-f0-9]{24}$/i;
+
+export function savedVocabItemId(vocabId: string): string {
+  return `${SAVED_VOCAB_PREFIX}${vocabId}`;
+}
+
+export function parseSavedVocabItemId(itemId: string): string | null {
+  if (!itemId.startsWith(SAVED_VOCAB_PREFIX)) return null;
+  const raw = itemId.slice(SAVED_VOCAB_PREFIX.length);
+  return OBJECT_ID_PATTERN.test(raw) ? raw : null;
+}
+
+export function masteryLevelForStrength(strength: number): VocabMasteryLevel {
+  if (strength >= 0.75) return 'mastered';
+  if (strength >= 0.4) return 'reviewing';
+  return 'learning';
+}
+
 export function newSrsState(now: Date = new Date()): SrsState {
   return { strength: 0, dueAt: now, attempts: 0, correct: 0 };
 }
