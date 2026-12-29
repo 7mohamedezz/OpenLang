@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { CEFR, IEnrollment, ILanguage } from '../types';
 import { levelColor } from '../theme';
+import { normalizeLangTag } from '../utils/lang';
 
 interface NavbarProps {
   activeTab: string;
@@ -121,7 +122,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onChange={(e) => onSelectLanguage(e.target.value)}
                 >
                   {languages.map(language => (
-                    <option key={language.code} value={language.code}>
+                    <option key={language.code} value={language.code} lang={normalizeLangTag(language.code)}>
                       {language.nativeName}
                     </option>
                   ))}
@@ -192,7 +193,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Icon size={14} aria-hidden="true" />
                 {item.label}
                 {item.id === 'review' && dueCount > 0 && (
-                  <span className="nav-badge" aria-label={`${dueCount} ${dueCount === 1 ? 'word' : 'words'} due for review`}>
+                  <span className="badge-count" aria-label={`${dueCount} ${dueCount === 1 ? 'word' : 'words'} due for review`}>
                     {dueCount}
                   </span>
                 )}

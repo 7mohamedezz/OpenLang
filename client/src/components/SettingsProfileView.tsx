@@ -50,6 +50,7 @@ import { speechService } from '../services/speech';
 import { VoiceProvidersPanel } from './VoiceProvidersPanel';
 import { MemoryPanel } from './MemoryPanel';
 import { OptionCardGroup, ToggleSwitch, LabeledField, IconButton } from './ui';
+import { normalizeLangTag } from '../utils/lang';
 
 interface SettingsProfileViewProps {
   progress: IEnrollment | null;
@@ -405,7 +406,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                 padding: '10px 20px',
                 background: isActive ? 'var(--paper-2)' : 'transparent',
                 color: isActive ? 'var(--ink)' : 'var(--ink-3)',
-                border: isActive ? '1px solid var(--ink)' : '1px solid var(--rule)',
+                border: isActive ? '1px solid var(--ink)' : '1px solid var(--border-control)',
                 borderRadius: 2,
                 fontSize: '0.92rem',
                 fontWeight: isActive ? 700 : 500,
@@ -492,7 +493,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                           height: 52,
                           borderRadius: 2,
                           background: av.bg,
-                          border: isSelected ? '2px solid var(--ink)' : '1px solid var(--rule)',
+                          border: isSelected ? '2px solid var(--ink)' : '1px solid var(--border-control)',
                           fontSize: '1.6rem',
                           display: 'flex',
                           alignItems: 'center',
@@ -524,7 +525,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                         width: '100%',
                         padding: '12px 14px',
                         background: 'var(--bg-input)',
-                        border: '1px solid var(--border-subtle)',
+                        border: '1px solid var(--border-control)',
                         borderRadius: 2,
                         color: 'var(--ink)',
                         fontSize: '0.92rem'
@@ -554,7 +555,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                       width: '100%',
                       padding: '12px 14px',
                       background: 'var(--paper-raised)',
-                      border: '1px solid var(--border-subtle)',
+                      border: '1px solid var(--border-control)',
                       borderRadius: 2,
                       color: 'var(--ink)',
                       fontSize: '0.92rem',
@@ -562,7 +563,12 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                     }}
                   >
                     {nativeLanguages.map(lang => (
-                      <option key={lang.code} value={lang.code} style={{ background: 'var(--paper-raised)', color: 'var(--ink)' }}>
+                      <option
+                        key={lang.code}
+                        value={lang.code}
+                        lang={normalizeLangTag(lang.code)}
+                        style={{ background: 'var(--paper-raised)', color: 'var(--ink)' }}
+                      >
                         {lang.nativeName ? `${lang.name} (${lang.nativeName})` : lang.name}
                       </option>
                     ))}
@@ -602,7 +608,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                           padding: '12px 8px',
                           borderRadius: 2,
                           background: isSelected ? 'var(--paper-3)' : 'var(--paper-2)',
-                          border: isSelected ? '1px solid var(--accent)' : '1px solid var(--border-subtle)',
+                          border: isSelected ? '1px solid var(--accent)' : '1px solid var(--border-control)',
                           color: isSelected ? 'var(--ink)' : 'var(--text-secondary)',
                           cursor: 'pointer',
                           textAlign: 'center'
@@ -634,7 +640,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                           padding: '10px 4px',
                           borderRadius: 2,
                           background: isSelected ? `color-mix(in srgb, ${info.color} 20%, transparent)` : 'var(--paper-2)',
-                          border: isSelected ? `2px solid ${info.color}` : '1px solid var(--border-subtle)',
+                          border: isSelected ? `2px solid ${info.color}` : '1px solid var(--border-control)',
                           color: isSelected ? info.color : 'var(--text-secondary)',
                           fontWeight: 600,
                           fontSize: '0.9rem',
@@ -683,7 +689,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                           padding: '10px 12px',
                           borderRadius: 2,
                           background: isSelected ? 'var(--paper-3)' : 'var(--paper-2)',
-                          border: isSelected ? '1px solid var(--blue)' : '1px solid var(--border-subtle)',
+                          border: isSelected ? '1px solid var(--blue)' : '1px solid var(--border-control)',
                           color: isSelected ? 'var(--ink)' : 'var(--text-secondary)',
                           fontSize: '0.82rem',
                           fontWeight: 600,
@@ -852,7 +858,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                   padding: '20px',
                   borderRadius: 2,
                   background: selected ? 'var(--paper-3)' : 'var(--paper-2)',
-                  border: selected ? `2px solid ${prov.color}` : '1px solid var(--border-subtle)',
+                  border: selected ? `2px solid ${prov.color}` : '1px solid var(--border-control)',
                   transition: 'background-color 0.2s ease, border-color 0.2s ease',
                   position: 'relative'
                 }),
@@ -916,7 +922,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                             [s.provider]: { apiKey: s.apiKey, model: e.target.value }
                           }
                         }))}
-                        style={{ width: '100%', padding: '12px 14px', background: 'var(--paper-raised)', border: '1px solid var(--border-subtle)', borderRadius: 2, color: 'var(--ink)', fontSize: '0.92rem' }}
+                        style={{ width: '100%', padding: '12px 14px', background: 'var(--paper-raised)', border: '1px solid var(--border-control)', borderRadius: 2, color: 'var(--ink)', fontSize: '0.92rem' }}
                       >
                         {settings.model && !availableModels.includes(settings.model) && (
                           <option value={settings.model}>{settings.model} (saved selection)</option>
@@ -1005,7 +1011,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                         value={settings.customEndpoint}
                         onChange={e => setSettings(s => ({ ...s, customEndpoint: e.target.value }))}
                         placeholder="http://localhost:11434/v1"
-                        style={{ width: '100%', padding: '12px 14px', background: 'var(--bg-input)', border: '1px solid var(--border-subtle)', borderRadius: 2, color: 'var(--ink)', fontSize: '0.92rem' }}
+                        style={{ width: '100%', padding: '12px 14px', background: 'var(--bg-input)', border: '1px solid var(--border-control)', borderRadius: 2, color: 'var(--ink)', fontSize: '0.92rem' }}
                       />
                     ) : (
                       <div style={{ position: 'relative' }}>
@@ -1137,7 +1143,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                     padding: '12px 16px',
                     borderRadius: 2,
                     background: selected ? 'var(--paper-3)' : 'var(--paper-2)',
-                    border: selected ? '1px solid var(--blue)' : '1px solid var(--border-subtle)',
+                    border: selected ? '1px solid var(--blue)' : '1px solid var(--border-control)',
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center'
@@ -1176,7 +1182,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                       padding: '12px 16px',
                       borderRadius: 2,
                       background: selected ? 'var(--paper-3)' : 'var(--paper-2)',
-                      border: selected ? '1px solid var(--accent)' : '1px solid var(--border-subtle)',
+                      border: selected ? '1px solid var(--accent)' : '1px solid var(--border-control)',
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center'
@@ -1259,7 +1265,7 @@ export const SettingsProfileView: React.FC<SettingsProfileViewProps> = ({
                   padding: '16px',
                   borderRadius: 2,
                   background: selected ? 'var(--paper-3)' : 'var(--paper-2)',
-                  border: selected ? '2px solid var(--blue)' : '1px solid var(--border-subtle)',
+                  border: selected ? '2px solid var(--blue)' : '1px solid var(--border-control)',
                   transition: 'background-color 0.15s ease, border-color 0.15s ease'
                 }),
                 content: ({ selected }) => (

@@ -45,7 +45,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
         padding: '16px',
         borderRadius: 2,
         background: checked ? checkedBackground : 'var(--paper-2)',
-        border: checked ? checkedBorder : '1px solid var(--rule)',
+        border: checked ? checkedBorder : '1px solid var(--border-control)',
         cursor: disabled ? 'not-allowed' : 'pointer',
         display: 'flex',
         alignItems: 'center',

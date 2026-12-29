@@ -7,6 +7,7 @@ import {
 import { IMistakeItem } from '../types';
 import { fetchMistakes, getErrorMessage, resolveMistake } from '../services/api';
 import { speechService } from '../services/speech';
+import { LangText } from './LangText';
 
 export const MistakesView: React.FC<{ language: string }> = ({ language }) => {
   const [mistakes, setMistakes] = useState<IMistakeItem[]>([]);
@@ -87,7 +88,7 @@ export const MistakesView: React.FC<{ language: string }> = ({ language }) => {
                 style={{
                   background: active ? 'var(--ink)' : 'transparent',
                   color: active ? 'var(--paper)' : 'var(--ink-3)',
-                  border: '1px solid ' + (active ? 'var(--ink)' : 'var(--rule)'),
+                  border: '1px solid ' + (active ? 'var(--ink)' : 'var(--border-control)'),
                   borderRadius: 2,
                   padding: '4px 9px',
                   fontSize: '0.78rem',
@@ -170,13 +171,13 @@ export const MistakesView: React.FC<{ language: string }> = ({ language }) => {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
-                <span style={{ textDecoration: 'line-through', color: 'var(--ink-3)', fontSize: '0.94rem' }}>
+                <LangText lang={m.language || language} style={{ textDecoration: 'line-through', color: 'var(--ink-3)', fontSize: '0.94rem' }}>
                   {m.originalText}
-                </span>
+                </LangText>
                 <ArrowRight size={13} color="var(--accent)" aria-label="becomes" />
-                <span style={{ color: 'var(--ink)', fontWeight: 600, fontSize: '0.94rem' }}>
+                <LangText lang={m.language || language} style={{ color: 'var(--ink)', fontWeight: 600, fontSize: '0.94rem' }}>
                   {m.correctedText}
-                </span>
+                </LangText>
               </div>
 
               <p style={{ fontSize: '0.86rem', color: 'var(--ink-2)', fontFamily: 'var(--font-display)', fontStyle: 'italic', maxWidth: '68ch' }}>

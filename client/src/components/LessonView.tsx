@@ -16,6 +16,7 @@ import {
 import { ILesson, IExercise, IEnrollment, IVocabEntry, IGrammarPoint, ISpeechFeedback } from '../types';
 import { checkExercise, addToReview } from '../services/api';
 import { speechService } from '../services/speech';
+import { LangText } from './LangText';
 
 type Step = 'vocabulary' | 'grammar' | 'exercises' | 'done';
 
@@ -344,6 +345,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
               <VocabCard
                 key={entry.id}
                 entry={entry}
+                language={language}
                 nativeLanguage={nativeLanguage}
                 added={addedIds.includes(entry.id)}
                 onAdd={() => handleAddToReview(entry.id)}
@@ -362,7 +364,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             {(lesson.grammar ?? []).map(point => (
-              <GrammarCard key={point.id} point={point} nativeLanguage={nativeLanguage} />
+              <GrammarCard key={point.id} point={point} language={language} nativeLanguage={nativeLanguage} />
             ))}
           </div>
           <StepNav
@@ -401,7 +403,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
                       className={selected ? 'btn-primary' : 'btn-secondary'}
                       style={{ textAlign: 'left', justifyContent: 'flex-start', padding: '11px 14px' }}
                     >
-                      {choice}
+                      <LangText lang={language}>{choice}</LangText>
                     </button>
                   );
                 })}
@@ -422,7 +424,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
                       }}
                       disabled={result !== null}
                     >
-                      {exercise.tokens[tokenIndex]}
+                      <LangText lang={language}>{exercise.tokens[tokenIndex]}</LangText>
                     </button>
                   ))}
                 </div>
@@ -438,7 +440,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
                       }}
                       disabled={result !== null}
                     >
-                      {exercise.tokens[tokenIndex]}
+                      <LangText lang={language}>{exercise.tokens[tokenIndex]}</LangText>
                     </button>
                   ))}
                 </div>
@@ -459,7 +461,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
                         className={pickedLeft === pair.left ? 'btn-primary' : 'btn-secondary'}
                         style={{ justifyContent: 'flex-start' }}
                       >
-                        {pair.left}
+                        <LangText lang={language}>{pair.left}</LangText>
                       </button>
                     );
                   })}
@@ -527,7 +529,8 @@ export const LessonView: React.FC<LessonViewProps> = ({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   {result?.speechFeedback?.words.length ? (
-                    <span
+                    <LangText
+                      lang={language}
                       style={{
                         fontFamily: 'var(--font-display)',
                         fontSize: '1.15rem',
@@ -552,9 +555,9 @@ export const LessonView: React.FC<LessonViewProps> = ({
                           {item.word}
                         </span>
                       ))}
-                    </span>
+                    </LangText>
                   ) : (
-                    <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.15rem' }}>{exercise.targetText}</span>
+                    <LangText lang={language} style={{ fontFamily: 'var(--font-display)', fontSize: '1.15rem' }}>{exercise.targetText}</LangText>
                   )}
                   <button type="button" onClick={() => speechService.speak(exercise.targetText)} aria-label="Listen to the sentence" style={{ background: 'none', border: 0, cursor: 'pointer', color: 'var(--blue)' }}>
                     <Volume2 size={16} />
@@ -581,7 +584,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
                       Can&apos;t speak now
                     </button>
                   )}
-                  {heard && <span className="mono">heard: {heard}</span>}
+                  {heard && <span className="mono">heard: <LangText lang={language}>{heard}</LangText></span>}
                 </div>
                 {speechError && (
                   <div
@@ -598,7 +601,7 @@ export const LessonView: React.FC<LessonViewProps> = ({
                   </div>
                 )}
                 {exercise.translations?.[nativeLanguage] && (
-                  <span className="mono">means: {exercise.translations[nativeLanguage]}</span>
+                  <span className="mono">means: <LangText lang={nativeLanguage}>{exercise.translations[nativeLanguage]}</LangText></span>
                 )}
               </div>
             )}
@@ -652,7 +655,13 @@ export const LessonView: React.FC<LessonViewProps> = ({
             {result && !result.correct && showAnswer && (
               <div style={{ marginTop: 12, padding: '11px 14px', borderLeft: '3px solid var(--blue)', background: 'var(--paper-2)' }}>
                 <div className="mono" style={{ color: 'var(--blue)', marginBottom: 4 }}>Correct answer</div>
-                <div style={{ color: 'var(--ink-2)', lineHeight: 1.5 }}>{correctAnswer}</div>
+                <LangText
+                  as="div"
+                  lang={exercise.type === 'translate' && exercise.direction === 'to-native' ? nativeLanguage : language}
+                  style={{ color: 'var(--ink-2)', lineHeight: 1.5 }}
+                >
+                  {correctAnswer}
+                </LangText>
               </div>
             )}
 
@@ -761,15 +770,16 @@ const StepNav: React.FC<{ onBack?: () => void; onNext: () => void; nextLabel: st
 
 const VocabCard: React.FC<{
   entry: IVocabEntry;
+  language: string;
   nativeLanguage: string;
   added: boolean;
   onAdd: () => void;
-}> = ({ entry, nativeLanguage, added, onAdd }) => {
+}> = ({ entry, language, nativeLanguage, added, onAdd }) => {
   const translation = entry.translations?.[nativeLanguage];
   return (
     <article className="glass-panel" style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <h3 style={{ fontSize: '1.05rem', fontWeight: 600 }}>{entry.term}</h3>
+        <LangText as="h3" lang={language} style={{ fontSize: '1.05rem', fontWeight: 600 }}>{entry.term}</LangText>
         <button
           type="button"
           onClick={() => speechService.speak(entry.term)}
@@ -779,13 +789,13 @@ const VocabCard: React.FC<{
           <Volume2 size={15} />
         </button>
       </div>
-      {translation && <div className="mono" style={{ marginTop: 2 }}>{translation}</div>}
+      {translation && <LangText as="div" lang={nativeLanguage} className="mono" style={{ marginTop: 2 }}>{translation}</LangText>}
       {entry.definition && <p style={{ fontSize: '0.88rem', color: 'var(--ink-2)', marginTop: 8, lineHeight: 1.5 }}>{entry.definition}</p>}
       {entry.example && (
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, marginTop: 10 }}>
-          <p style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: '0.9rem', color: 'var(--ink-2)', flex: 1 }}>
+          <LangText as="p" lang={language} style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: '0.9rem', color: 'var(--ink-2)', flex: 1 }}>
             “{entry.example}”
-          </p>
+          </LangText>
           <button
             type="button"
             onClick={() => speechService.speak(entry.example!)}
@@ -819,7 +829,7 @@ const VocabCard: React.FC<{
   );
 };
 
-const GrammarCard: React.FC<{ point: IGrammarPoint; nativeLanguage: string }> = ({ point, nativeLanguage }) => (
+const GrammarCard: React.FC<{ point: IGrammarPoint; language: string; nativeLanguage: string }> = ({ point, language, nativeLanguage }) => (
   <article className="glass-panel" style={{ padding: '18px 20px' }}>
     <h3 style={{ fontSize: '1.08rem', fontWeight: 600, marginBottom: 8 }}>{point.title}</h3>
     <p style={{ fontSize: '0.92rem', color: 'var(--ink-2)', lineHeight: 1.6, marginBottom: 12 }}>{point.explanation}</p>
@@ -835,9 +845,9 @@ const GrammarCard: React.FC<{ point: IGrammarPoint; nativeLanguage: string }> = 
           >
             <Volume2 size={13} />
           </button>
-          <span style={{ fontFamily: 'var(--font-display)', fontSize: '0.96rem' }}>{example.target}</span>
+          <LangText lang={language} style={{ fontFamily: 'var(--font-display)', fontSize: '0.96rem' }}>{example.target}</LangText>
           {example.translations?.[nativeLanguage] && (
-            <span className="mono">{example.translations[nativeLanguage]}</span>
+            <LangText lang={nativeLanguage} className="mono">{example.translations[nativeLanguage]}</LangText>
           )}
         </li>
       ))}

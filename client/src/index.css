@@ -16,16 +16,18 @@
   /* Ink */
   --ink: #191c19;
   --ink-2: #3b403a;
-  --ink-3: #555c53;
-  --ink-4: #7a8177;
+  --ink-3: #585f56;
+  --ink-4: #596057;
 
   /* Rules */
   --rule: #c8ccc1;
-  --rule-strong: #9aa096;
+  --rule-strong: #757b71;
+  --border-control: #757b71;
 
   /* Accents */
   --accent: #b23a2e;
   --accent-ink: #8e2a21;
+  --on-accent: #ffffff;
   --accent-wash: rgba(178, 58, 46, 0.08);
   --blue: #2c4a6b;
   --blue-wash: rgba(44, 74, 107, 0.08);
@@ -91,15 +93,17 @@
   --ink: #eceee7;
   --ink-2: #c9cdc3;
   --ink-3: #9da397;
-  --ink-4: #767d71;
+  --ink-4: #878e82;
 
   /* Rules */
   --rule: #323732;
-  --rule-strong: #4c534b;
+  --rule-strong: #636b61;
+  --border-control: #636b61;
 
   /* Accents — tuned for contrast on dark charcoal */
   --accent: #d95a4c;
   --accent-ink: #f08478;
+  --on-accent: #161816;
   --accent-wash: rgba(217, 90, 76, 0.16);
   --blue: #7aa3cf;
   --blue-wash: rgba(122, 163, 207, 0.15);
@@ -298,7 +302,7 @@ a {
 .btn-secondary {
   background: transparent;
   color: var(--ink);
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--border-control);
 }
 
 .btn-secondary:hover:not(:disabled) {
@@ -330,7 +334,7 @@ input, select, textarea {
   font-size: 0.92rem;
   color: var(--ink);
   background: var(--paper-raised);
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--border-control);
   border-radius: 2px;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
@@ -419,7 +423,7 @@ input[type='range']:focus-visible {
   font-size: 0.78rem;
   color: var(--ink-2);
   background: transparent;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--border-control);
   border-radius: 2px;
 }
 
@@ -548,7 +552,7 @@ input[type='range']:focus-visible {
 
 .masthead-level select {
   background: transparent;
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--border-control);
   padding: 4px 6px;
   font-family: var(--font-mono);
   font-size: 0.8rem;
@@ -648,6 +652,7 @@ input[type='range']:focus-visible {
   gap: 16px;
 }
 
+.badge-count,
 .nav-badge {
   margin-left: 4px;
   font-family: var(--font-mono);
@@ -657,7 +662,7 @@ input[type='range']:focus-visible {
   padding: 2px 6px;
   border-radius: 2px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .kbd-hint {

@@ -232,6 +232,7 @@ export const App: React.FC = () => {
           <RoadmapView
             levels={roadmapLevels}
             progress={progress}
+            language={activeLanguage}
             languageName={languageName}
             onStartLesson={handleStartLesson}
           />
