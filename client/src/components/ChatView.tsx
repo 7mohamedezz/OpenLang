@@ -14,8 +14,9 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { IChatMessage, ILesson, CEFR } from '../types';
-import { sendChatMessage, addVocab, fetchThread, saveThread, clearThread } from '../services/api';
+import { getErrorMessage, sendChatMessage, addVocab, fetchThread, saveThread, clearThread } from '../services/api';
 import { speechService } from '../services/speech';
+import { RequestErrorBanner } from './RequestErrorBanner';
 
 interface ChatViewProps {
   initialLesson?: ILesson | null;
@@ -42,6 +43,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [requestError, setRequestError] = useState('');
+  const [failedMessage, setFailedMessage] = useState<string | null>(null);
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [activeLesson, setActiveLesson] = useState<ILesson | null>(initialLesson || null);
@@ -57,6 +59,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   useEffect(() => {
     let cancelled = false;
     setRequestError('');
+    setFailedMessage(null);
     setLessonCompleted(false);
     fetchThread(language, threadMode, threadContextId)
       .then(thread => {
@@ -84,6 +87,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     setMessages([]);
     setThreadSummary('');
     setRequestError('');
+    setFailedMessage(null);
     setOpenFeedbackIds(new Set());
     try {
       await clearThread(language, threadMode, threadContextId);
@@ -97,8 +101,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
     if (!text || isLoading) return;
     speechService.unlockAudio();
 
-    setInputValue('');
+    if (!textToSend) {
+      setInputValue('');
+    } else {
+      setInputValue(prev => (prev.trim() === text ? '' : prev));
+    }
     setRequestError('');
+    setFailedMessage(null);
 
     const userMsg: IChatMessage = {
       id: `user-${Date.now()}`,
@@ -156,9 +165,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
       if (onRefreshProgress) {
         onRefreshProgress();
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error('Chat error:', err);
-      setRequestError(err?.message || 'The AI provider did not return a response. Check its connection and try again.');
+      setMessages(prev => prev.filter(m => m.id !== userMsg.id));
+      setInputValue(prev => (prev.trim() ? prev : text));
+      setFailedMessage(text);
+      setRequestError(getErrorMessage(err, 'The AI provider did not return a response. Check its connection and try again.'));
     } finally {
       setIsLoading(false);
     }
@@ -465,14 +477,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
         )}
 
         {requestError && (
-          <div role="alert" style={{ alignSelf: 'flex-start', maxWidth: 640, padding: '10px 14px', borderLeft: '2px solid var(--accent)', background: 'var(--accent-wash)', color: 'var(--accent-ink)', fontSize: '0.86rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-            <span>No reply from the AI provider. {requestError}</span>
-            {onOpenSettings && (
-              <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: '0.76rem' }} onClick={onOpenSettings}>
-                Configure AI
-              </button>
-            )}
-          </div>
+          <RequestErrorBanner
+            error={requestError}
+            onRetry={failedMessage ? () => void handleSendMessage(failedMessage) : undefined}
+            onOpenSettings={onOpenSettings}
+            disabled={isLoading}
+            style={{ alignSelf: 'flex-start', maxWidth: 640 }}
+          />
         )}
 
         <div ref={messagesEndRef} />

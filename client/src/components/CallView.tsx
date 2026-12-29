@@ -12,6 +12,7 @@ import { ICallContact, CEFR } from '../types';
 import { getErrorMessage, sendChatMessage } from '../services/api';
 import { speechService } from '../services/speech';
 import { IconFromName } from './IconFromName';
+import { RequestErrorBanner } from './RequestErrorBanner';
 
 interface CallViewProps {
   contacts: ICallContact[];
@@ -32,12 +33,15 @@ export const CallView: React.FC<CallViewProps> = ({
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeakerOn, setIsSpeakerOn] = useState(true);
   const [isPartnerSpeaking, setIsPartnerSpeaking] = useState(false);
-  const [transcriptLog, setTranscriptLog] = useState<{ speaker: string; text: string }[]>([]);
+  const [transcriptLog, setTranscriptLog] = useState<{ id: string; speaker: string; text: string }[]>([]);
   const [callError, setCallError] = useState('');
+  const [failedTurnText, setFailedTurnText] = useState<string | null>(null);
+  const [isRetrying, setIsRetrying] = useState(false);
 
   const timerRef = useRef<any>(null);
   const isCallActive = useRef(false);
   const isMutedRef = useRef(false);
+  const transcriptLogRef = useRef<{ id: string; speaker: string; text: string }[]>([]);
 
   useEffect(() => {
     if (callState === 'connected') {
@@ -57,7 +61,10 @@ export const CallView: React.FC<CallViewProps> = ({
     setCallState('calling');
     setCallDuration(0);
     setTranscriptLog([]);
+    transcriptLogRef.current = [];
     setCallError('');
+    setFailedTurnText(null);
+    setIsRetrying(false);
     isCallActive.current = true;
     isMutedRef.current = false;
     setIsMuted(false);
@@ -66,7 +73,9 @@ export const CallView: React.FC<CallViewProps> = ({
       if (!isCallActive.current) return;
       setCallState('connected');
       const initGreeting = contact.initialCallMessage;
-      setTranscriptLog([{ speaker: contact.name, text: initGreeting }]);
+      const initialLog = [{ id: 'init', speaker: contact.name, text: initGreeting }];
+      transcriptLogRef.current = initialLog;
+      setTranscriptLog(initialLog);
       setIsPartnerSpeaking(true);
 
       speechService.speak(
@@ -94,21 +103,33 @@ export const CallView: React.FC<CallViewProps> = ({
   const processUserTurn = async (userText: string, contact: ICallContact) => {
     if (!isCallActive.current) return;
     setCallError('');
-    setTranscriptLog(prev => [...prev, { speaker: 'You', text: userText }]);
+    setFailedTurnText(null);
+
+    const historySnapshot = transcriptLogRef.current.slice(-6).map(t => ({
+      role: (t.speaker === 'You' ? 'user' : 'assistant') as 'user' | 'assistant',
+      content: t.text
+    }));
+    const entryId = `user-${Date.now()}`;
+    setTranscriptLog(prev => {
+      const next = [...prev, { id: entryId, speaker: 'You', text: userText }];
+      transcriptLogRef.current = next;
+      return next;
+    });
 
     try {
       const response = await sendChatMessage({
         message: userText,
-        history: transcriptLog.slice(-6).map(t => ({
-          role: t.speaker === 'You' ? 'user' : 'assistant',
-          content: t.text
-        })),
+        history: historySnapshot,
         mode: 'call',
         contextId: contact.id
       });
 
       if (!isCallActive.current) return;
-      setTranscriptLog(prev => [...prev, { speaker: contact.name, text: response.reply }]);
+      setTranscriptLog(prev => {
+        const next = [...prev, { id: `ai-${Date.now()}`, speaker: contact.name, text: response.reply }];
+        transcriptLogRef.current = next;
+        return next;
+      });
       setIsPartnerSpeaking(true);
 
       if (isSpeakerOn) {
@@ -124,8 +145,34 @@ export const CallView: React.FC<CallViewProps> = ({
     } catch (e) {
       console.error(e);
       if (isCallActive.current) {
+        setTranscriptLog(prev => {
+          const next = prev.filter(entry => entry.id !== entryId);
+          transcriptLogRef.current = next;
+          return next;
+        });
+        setFailedTurnText(userText);
         setCallError(getErrorMessage(e, 'No reply from the AI provider. Check your AI settings and try again.'));
       }
+    }
+  };
+
+  const handleRetryTurn = async () => {
+    if (!isCallActive.current || !activeContact || !failedTurnText || isRetrying) return;
+    const textToRetry = failedTurnText;
+    setIsRetrying(true);
+    try {
+      await processUserTurn(textToRetry, activeContact);
+    } finally {
+      setIsRetrying(false);
+    }
+  };
+
+  const handleResumeListening = () => {
+    if (!isCallActive.current || !activeContact || isRetrying) return;
+    setCallError('');
+    setFailedTurnText(null);
+    if (!isMutedRef.current) {
+      listenForUserSpeech(activeContact);
     }
   };
 
@@ -133,6 +180,9 @@ export const CallView: React.FC<CallViewProps> = ({
     isCallActive.current = false;
     speechService.stopListening();
     speechService.stopSpeaking();
+    setCallError('');
+    setFailedTurnText(null);
+    setIsRetrying(false);
     setCallState('ended');
     if (onRefreshProgress) onRefreshProgress();
   };
@@ -212,14 +262,14 @@ export const CallView: React.FC<CallViewProps> = ({
           </div>
 
           {callError && (
-            <div role="alert" style={{ marginTop: 16, width: '100%', padding: '10px 14px', borderLeft: '2px solid var(--accent)', background: 'var(--accent-wash)', color: 'var(--accent-ink)', fontSize: '0.86rem', textAlign: 'left', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-              <span>No reply from the AI provider. {callError}</span>
-              {onOpenSettings && (
-                <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: '0.76rem' }} onClick={onOpenSettings}>
-                  Configure AI
-                </button>
-              )}
-            </div>
+            <RequestErrorBanner
+              error={callError}
+              onRetry={failedTurnText ? () => void handleRetryTurn() : undefined}
+              onResumeListening={handleResumeListening}
+              onOpenSettings={onOpenSettings}
+              disabled={isRetrying}
+              style={{ marginTop: 16, width: '100%', textAlign: 'left' }}
+            />
           )}
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 20, marginTop: 28 }}>

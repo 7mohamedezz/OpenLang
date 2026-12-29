@@ -25,6 +25,7 @@ import {
 } from '../services/api';
 import { speechService } from '../services/speech';
 import { IconFromName } from './IconFromName';
+import { RequestErrorBanner } from './RequestErrorBanner';
 
 const CUSTOM_AVATARS = [
   'Sparkles',
@@ -62,6 +63,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [requestError, setRequestError] = useState('');
+  const [failedMessage, setFailedMessage] = useState<string | null>(null);
   const [savedThreads, setSavedThreads] = useState<Record<string, IThreadSummary>>({});
   const [threadSummary, setThreadSummary] = useState('');
   const [customCharacters, setCustomCharacters] = useState<ICharacter[]>([]);
@@ -89,6 +91,8 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
   };
 
   useEffect(() => {
+    setRequestError('');
+    setFailedMessage(null);
     loadSavedSummaries();
     fetchCustomCharacters(language)
       .then(list => setCustomCharacters(list))
@@ -111,6 +115,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
   const startDialogue = async (char: ICharacter, fresh = false) => {
     setActiveChar(char);
     setRequestError('');
+    setFailedMessage(null);
 
     if (!fresh) {
       try {
@@ -197,8 +202,13 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
     if (!text || isLoading || !activeChar) return;
     speechService.unlockAudio();
 
-    setInputValue('');
+    if (!textToSend) {
+      setInputValue('');
+    } else {
+      setInputValue(prev => (prev.trim() === text ? '' : prev));
+    }
     setRequestError('');
+    setFailedMessage(null);
     const userMsg: IChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
@@ -249,6 +259,9 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
       if (onRefreshProgress) onRefreshProgress();
     } catch (e) {
       console.error(e);
+      setMessages(prev => prev.filter(m => m.id !== userMsg.id));
+      setInputValue(prev => (prev.trim() ? prev : text));
+      setFailedMessage(text);
       setRequestError(getErrorMessage(e, 'No reply from the AI provider. Check your AI settings and try again.'));
     } finally {
       setIsLoading(false);
@@ -260,7 +273,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
       <div className="page page--narrow chat-shell">
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, paddingBottom: 14, borderBottom: '1px solid var(--ink)' }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-            <button onClick={() => setActiveChar(null)} className="btn-secondary" style={{ padding: '6px' }} aria-label="Back to characters">
+            <button onClick={() => { setActiveChar(null); setRequestError(''); setFailedMessage(null); }} className="btn-secondary" style={{ padding: '6px' }} aria-label="Back to characters">
               <ArrowLeft size={16} />
             </button>
             <div>
@@ -354,14 +367,13 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
         </div>
 
         {requestError && (
-          <div role="alert" style={{ marginBottom: 12, padding: '10px 14px', borderLeft: '2px solid var(--accent)', background: 'var(--accent-wash)', color: 'var(--accent-ink)', fontSize: '0.86rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-            <span>No reply from the AI provider. {requestError}</span>
-            {onOpenSettings && (
-              <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: '0.76rem' }} onClick={onOpenSettings}>
-                Configure AI
-              </button>
-            )}
-          </div>
+          <RequestErrorBanner
+            error={requestError}
+            onRetry={failedMessage ? () => void handleSend(failedMessage) : undefined}
+            onOpenSettings={onOpenSettings}
+            disabled={isLoading}
+            style={{ marginBottom: 12 }}
+          />
         )}
 
         <div style={{ borderTop: '1px solid var(--ink)', paddingTop: 14, display: 'flex', gap: 10, alignItems: 'center' }}>

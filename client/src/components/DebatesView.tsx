@@ -11,6 +11,7 @@ import {
 import { IDebateTopic, IChatMessage, CEFR, IThreadSummary } from '../types';
 import { getErrorMessage, sendChatMessage, fetchThread, fetchThreadSummaries, saveThread, clearThread } from '../services/api';
 import { speechService } from '../services/speech';
+import { RequestErrorBanner } from './RequestErrorBanner';
 
 interface DebatesViewProps {
   debates: IDebateTopic[];
@@ -35,6 +36,7 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
   const [isListening, setIsListening] = useState(false);
   const [round, setRound] = useState(1);
   const [requestError, setRequestError] = useState('');
+  const [failedMessage, setFailedMessage] = useState<string | null>(null);
   const [savedThreads, setSavedThreads] = useState<Record<string, IThreadSummary>>({});
   const [threadSummary, setThreadSummary] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -50,6 +52,8 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
   };
 
   useEffect(() => {
+    setRequestError('');
+    setFailedMessage(null);
     loadSavedSummaries();
   }, [language]);
 
@@ -60,6 +64,7 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
   const startDebate = async (topic: IDebateTopic, stance: 'pro' | 'con', fresh = false) => {
     setActiveDebate(topic);
     setRequestError('');
+    setFailedMessage(null);
 
     if (!fresh) {
       try {
@@ -107,8 +112,13 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
     if (!text || isLoading || !activeDebate) return;
     speechService.unlockAudio();
 
-    setInputValue('');
+    if (!textToSend) {
+      setInputValue('');
+    } else {
+      setInputValue(prev => (prev.trim() === text ? '' : prev));
+    }
     setRequestError('');
+    setFailedMessage(null);
     const userMsg: IChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
@@ -163,6 +173,9 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
       if (onRefreshProgress) onRefreshProgress();
     } catch (e) {
       console.error(e);
+      setMessages(prev => prev.filter(m => m.id !== userMsg.id));
+      setInputValue(prev => (prev.trim() ? prev : text));
+      setFailedMessage(text);
       setRequestError(getErrorMessage(e, 'No reply from the AI provider. Check your AI settings and try again.'));
     } finally {
       setIsLoading(false);
@@ -173,7 +186,7 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
     return (
       <div className="page page--narrow chat-shell">
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, paddingBottom: 14, borderBottom: '1px solid var(--ink)' }}>
-          <button onClick={() => setActiveDebate(null)} className="btn-secondary" style={{ padding: '6px' }} aria-label="Back to debates">
+          <button onClick={() => { setActiveDebate(null); setRequestError(''); setFailedMessage(null); }} className="btn-secondary" style={{ padding: '6px' }} aria-label="Back to debates">
             <ArrowLeft size={16} />
           </button>
           <div style={{ flex: 1 }}>
@@ -268,14 +281,13 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
         </div>
 
         {requestError && (
-          <div role="alert" style={{ marginBottom: 12, padding: '10px 14px', borderLeft: '2px solid var(--accent)', background: 'var(--accent-wash)', color: 'var(--accent-ink)', fontSize: '0.86rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-            <span>No reply from the AI provider. {requestError}</span>
-            {onOpenSettings && (
-              <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: '0.76rem' }} onClick={onOpenSettings}>
-                Configure AI
-              </button>
-            )}
-          </div>
+          <RequestErrorBanner
+            error={requestError}
+            onRetry={failedMessage ? () => void handleSend(failedMessage) : undefined}
+            onOpenSettings={onOpenSettings}
+            disabled={isLoading}
+            style={{ marginBottom: 12 }}
+          />
         )}
 
         <div style={{ borderTop: '1px solid var(--ink)', paddingTop: 14, display: 'flex', gap: 10, alignItems: 'center' }}>
