@@ -14,6 +14,8 @@ import {
 import { IRoleplayScenario, IChatMessage, CEFR, IThreadSummary, IEnrollment } from '../types';
 import { getErrorMessage, sendChatMessage, fetchThread, fetchThreadSummaries, saveThread, clearThread } from '../services/api';
 import { speechService } from '../services/speech';
+import { useSpeechPlayback } from '../hooks/useSpeechPlayback';
+import { useLiveAnnouncer } from '../context/LiveAnnouncerContext';
 import { IconFromName } from './IconFromName';
 import { RequestErrorBanner } from './RequestErrorBanner';
 
@@ -43,6 +45,8 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
   const [savedThreads, setSavedThreads] = useState<Record<string, IThreadSummary>>({});
   const [threadSummary, setThreadSummary] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const { stop: stopSpeaking } = useSpeechPlayback();
+  const { announce } = useLiveAnnouncer();
 
   const loadSavedSummaries = () => {
     fetchThreadSummaries(language, 'roleplay')
@@ -97,6 +101,7 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
 
   const handleRestartScenario = async () => {
     if (!activeScenario || isLoading) return;
+    stopSpeaking();
     try {
       await clearThread(language, 'roleplay', activeScenario.id);
       loadSavedSummaries();
@@ -128,6 +133,7 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
     const newHistory = [...messages, userMsg];
     setMessages(newHistory);
     setIsLoading(true);
+    announce('The partner is replying', 'polite');
 
     try {
       const response = await sendChatMessage({
@@ -188,7 +194,18 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
       <div className="page page--narrow chat-shell">
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, paddingBottom: 14, borderBottom: '1px solid var(--ink)' }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-            <button onClick={() => { setActiveScenario(null); setRequestError(''); setFailedMessage(null); }} className="btn-secondary" style={{ padding: '6px' }} aria-label="Back to scenarios">
+            <button
+              type="button"
+              onClick={() => {
+                stopSpeaking();
+                setActiveScenario(null);
+                setRequestError('');
+                setFailedMessage(null);
+              }}
+              className="btn-secondary"
+              style={{ padding: '6px' }}
+              aria-label="Back to scenarios"
+            >
               <ArrowLeft size={16} />
             </button>
             <div>
@@ -232,7 +249,13 @@ export const RoleplayView: React.FC<RoleplayViewProps> = ({
           </div>
         </div>
 
-        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 22, padding: '20px 2px' }}>
+        <div
+          role="log"
+          aria-live="polite"
+          aria-relevant="additions"
+          aria-label="Roleplay transcript"
+          style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 22, padding: '20px 2px' }}
+        >
           {threadSummary && (
             <div style={{ padding: '10px 14px', borderLeft: '2px solid var(--blue)', background: 'var(--blue-wash)', fontSize: '0.82rem', color: 'var(--ink-2)' }}>
               <div className="mono" style={{ fontSize: '0.66rem', color: 'var(--blue)', marginBottom: 4 }}>Compacted memory</div>

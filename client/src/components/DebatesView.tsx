@@ -12,6 +12,8 @@ import { IDebateTopic, IChatMessage, CEFR, IThreadSummary, IEnrollment } from '.
 import { getErrorMessage, sendChatMessage, fetchThread, fetchThreadSummaries, saveThread, clearThread } from '../services/api';
 import { speechService } from '../services/speech';
 import { RequestErrorBanner } from './RequestErrorBanner';
+import { useSpeechPlayback } from '../hooks/useSpeechPlayback';
+import { useLiveAnnouncer } from '../context/LiveAnnouncerContext';
 
 interface DebatesViewProps {
   debates: IDebateTopic[];
@@ -40,6 +42,8 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
   const [savedThreads, setSavedThreads] = useState<Record<string, IThreadSummary>>({});
   const [threadSummary, setThreadSummary] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const { stop: stopSpeaking } = useSpeechPlayback();
+  const { announce } = useLiveAnnouncer();
 
   const loadSavedSummaries = () => {
     fetchThreadSummaries(language, 'debates')
@@ -98,6 +102,7 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
 
   const handleRestartDebate = async () => {
     if (!activeDebate || isLoading) return;
+    stopSpeaking();
     try {
       await clearThread(language, 'debates', activeDebate.id);
       loadSavedSummaries();
@@ -129,6 +134,7 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
     const newHistory = [...messages, userMsg];
     setMessages(newHistory);
     setIsLoading(true);
+    announce('The opponent is preparing a reply', 'polite');
 
     try {
       const response = await sendChatMessage({
@@ -186,7 +192,18 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
     return (
       <div className="page page--narrow chat-shell">
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, paddingBottom: 14, borderBottom: '1px solid var(--ink)' }}>
-          <button onClick={() => { setActiveDebate(null); setRequestError(''); setFailedMessage(null); }} className="btn-secondary" style={{ padding: '6px' }} aria-label="Back to debates">
+          <button
+            type="button"
+            onClick={() => {
+              stopSpeaking();
+              setActiveDebate(null);
+              setRequestError('');
+              setFailedMessage(null);
+            }}
+            className="btn-secondary"
+            style={{ padding: '6px' }}
+            aria-label="Back to debates"
+          >
             <ArrowLeft size={16} />
           </button>
           <div style={{ flex: 1 }}>
@@ -214,7 +231,13 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
           )}
         </div>
 
-        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 22, padding: '20px 2px' }}>
+        <div
+          role="log"
+          aria-live="polite"
+          aria-relevant="additions"
+          aria-label="Debate transcript"
+          style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 22, padding: '20px 2px' }}
+        >
           {threadSummary && (
             <div style={{ padding: '10px 14px', borderLeft: '2px solid var(--blue)', background: 'var(--blue-wash)', fontSize: '0.82rem', color: 'var(--ink-2)' }}>
               <div className="mono" style={{ fontSize: '0.66rem', color: 'var(--blue)', marginBottom: 4 }}>Compacted memory</div>

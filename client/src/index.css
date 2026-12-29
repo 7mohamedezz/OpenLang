@@ -559,6 +559,20 @@ input[type='range']:focus-visible {
   font-weight: 500;
 }
 
+.speech-control-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 14px;
+  border-left: 1px solid var(--rule);
+}
+
+.speech-control-btn {
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
 .contents {
   display: flex;
   align-items: stretch;
@@ -880,6 +894,7 @@ button:focus-visible,
   .masthead-meta { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .masthead-level { min-width: 0; padding-left: 0; border-left: 0; grid-column: 1 / -1; }
   .masthead-level select { width: 100%; min-height: 34px; }
+  .speech-control-bar { padding-left: 0; border-left: 0; grid-column: 1 / -1; flex-wrap: wrap; }
   .masthead-stat { padding: 6px 10px; border: 1px solid var(--rule); background: var(--paper-raised); }
   .contents-link { padding: 10px 11px; font-size: 0.78rem; }
   .page-head { margin-bottom: 24px; }
@@ -898,4 +913,5 @@ button:focus-visible,
   .masthead-stat { min-width: 0; }
   .stats-grid { grid-template-columns: 1fr; }
   .btn-primary, .btn-secondary, .btn-danger { width: 100%; }
+  .speech-control-btn { width: auto; }
 }

@@ -10,6 +10,14 @@ interface ActivePlayback {
   finished: boolean;
 }
 
+export interface SpeechPlaybackState {
+  isSpeaking: boolean;
+  autoPlay: boolean;
+  activeText: string;
+}
+
+type PlaybackListener = (state: SpeechPlaybackState) => void;
+
 // Tiny silent WAV used to unlock the shared HTMLAudioElement on the first user gesture.
 const SILENT_WAV_DATA_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
@@ -37,6 +45,56 @@ export class SpeechService {
   private serverRecorder: MediaRecorder | null = null;
   private serverStream: MediaStream | null = null;
   private serverChunks: Blob[] = [];
+  private isSpeakingState = false;
+  private activeText = '';
+  private playbackListeners = new Set<PlaybackListener>();
+  private playbackSnapshot: SpeechPlaybackState = {
+    isSpeaking: false,
+    autoPlay: true,
+    activeText: ''
+  };
+
+  private emitPlaybackState(): void {
+    if (
+      this.playbackSnapshot.isSpeaking === this.isSpeakingState
+      && this.playbackSnapshot.autoPlay === this.autoPlay
+      && this.playbackSnapshot.activeText === this.activeText
+    ) {
+      return;
+    }
+    this.playbackSnapshot = {
+      isSpeaking: this.isSpeakingState,
+      autoPlay: this.autoPlay,
+      activeText: this.activeText
+    };
+    this.playbackListeners.forEach(listener => listener(this.playbackSnapshot));
+  }
+
+  private setPlaybackState(isSpeaking: boolean, activeText = ''): void {
+    this.isSpeakingState = isSpeaking;
+    this.activeText = isSpeaking ? activeText : '';
+    this.emitPlaybackState();
+  }
+
+  public getPlaybackState(): SpeechPlaybackState {
+    return this.playbackSnapshot;
+  }
+
+  public subscribe(listener: PlaybackListener): () => void {
+    this.playbackListeners.add(listener);
+    return () => {
+      this.playbackListeners.delete(listener);
+    };
+  }
+
+  public setAutoPlay(enabled: boolean): void {
+    this.autoPlay = enabled;
+    if (!enabled && this.isSpeakingState) {
+      this.stopSpeaking();
+      return;
+    }
+    this.emitPlaybackState();
+  }
 
   public applySettings(settings: {
     voiceSpeed?: number;
@@ -52,6 +110,7 @@ export class SpeechService {
     this.soundEffectsEnabled = settings.soundEffects !== false;
     this.autoPlay = settings.autoPlayVoice !== false;
     if (settings.voiceVariant) this.setVariant(settings.voiceVariant);
+    this.emitPlaybackState();
   }
 
   // A course language plus one of its variants, e.g. ('en', 'en-GB') or ('es', 'es-MX').
@@ -183,9 +242,12 @@ export class SpeechService {
 
     const cleanText = text.replace(/[*_#`~]/g, '').trim();
     if (!cleanText) {
+      this.setPlaybackState(false, '');
       if (onEnd) onEnd();
       return;
     }
+
+    this.setPlaybackState(true, cleanText);
 
     void getVoiceRuntimeStatus().then(status => {
       if (seq !== this.speechSeq) return;
@@ -202,6 +264,7 @@ export class SpeechService {
         this.playServerAudio(blob, onStart, onEnd, seq);
       }).catch((error: unknown) => {
         if (seq !== this.speechSeq) return;
+        this.setPlaybackState(false, '');
         const reason = error instanceof Error && error.message ? error.message : 'Could not generate AI voice audio.';
         this.notify(`AI voice failed: ${reason}`);
         if (onEnd) onEnd();
@@ -244,6 +307,7 @@ export class SpeechService {
         if (playback.finished) return;
         playback.finished = true;
         if (this.activePlayback === playback) this.activePlayback = null;
+        if (seq === this.speechSeq) this.setPlaybackState(false, '');
         if (onEnd) onEnd();
       };
       if (onStart) onStart();
@@ -278,6 +342,7 @@ export class SpeechService {
       if (errName === 'NotAllowedError') {
         void this.playViaAudioContext(blob, onStart, onEnd, seq).then(played => {
           if (!played && seq === this.speechSeq) {
+            this.setPlaybackState(false, '');
             this.notify('Autoplay was blocked by your browser. Click the Listen button to hear the AI voice.');
             if (onEnd) onEnd();
           }
@@ -287,6 +352,7 @@ export class SpeechService {
       if (errName !== 'AbortError') {
         this.notify('AI voice audio could not be played. Click the Listen button to try again.');
       }
+      this.setPlaybackState(false, '');
       if (onEnd) onEnd();
     };
 
@@ -299,6 +365,7 @@ export class SpeechService {
       playback.finished = true;
       if (this.activePlayback === playback) this.activePlayback = null;
       URL.revokeObjectURL(url);
+      if (seq === this.speechSeq) this.setPlaybackState(false, '');
       if (onEnd) onEnd();
     };
     audio.onerror = () => fail();
@@ -340,6 +407,7 @@ export class SpeechService {
     seq: number
   ): void {
     if (!this.synth) {
+      if (seq === this.speechSeq) this.setPlaybackState(false, '');
       if (onEnd) onEnd();
       return;
     }
@@ -357,15 +425,24 @@ export class SpeechService {
     if (voice) utterance.voice = voice;
 
     utterance.onstart = () => {
-      if (seq === this.speechSeq && onStart) onStart();
+      if (seq === this.speechSeq) {
+        this.setPlaybackState(true, cleanText.trim());
+        if (onStart) onStart();
+      }
     };
 
     utterance.onend = () => {
-      if (seq === this.speechSeq && onEnd) onEnd();
+      if (seq === this.speechSeq) {
+        this.setPlaybackState(false, '');
+        if (onEnd) onEnd();
+      }
     };
 
     utterance.onerror = () => {
-      if (seq === this.speechSeq && onEnd) onEnd();
+      if (seq === this.speechSeq) {
+        this.setPlaybackState(false, '');
+        if (onEnd) onEnd();
+      }
     };
 
     this.synth.speak(utterance);
@@ -377,6 +454,7 @@ export class SpeechService {
     if (this.synth) {
       this.synth.cancel();
     }
+    this.setPlaybackState(false, '');
   }
 
   // Automatic playback for tutor replies; the manual "Listen" buttons still use speak().

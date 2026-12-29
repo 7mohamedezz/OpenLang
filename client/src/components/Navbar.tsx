@@ -19,6 +19,7 @@ import {
 import { CEFR, IEnrollment, ILanguage } from '../types';
 import { levelColor } from '../theme';
 import { normalizeLangTag } from '../utils/lang';
+import { SpeechControlBar } from './SpeechControlBar';
 
 interface NavbarProps {
   activeTab: string;
@@ -159,6 +160,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Flame size={12} aria-hidden="true" /> {progress?.streakDays ?? 1} {progress?.streakDays === 1 ? 'day' : 'days'}
               </dd>
             </dl>
+
+            <SpeechControlBar />
 
             {onToggleTheme && (
               <div className="masthead-level" style={{ gridColumn: 'auto' }}>
