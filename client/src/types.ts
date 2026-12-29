@@ -167,6 +167,7 @@ export interface ISentenceExercise {
 
 export interface IReviewItem {
   itemId: string;
+  source?: 'lesson' | 'saved';
   strength: number;
   attempts?: number;
   correct?: number;
@@ -174,6 +175,7 @@ export interface IReviewItem {
   dueAt: string;
   term: string;
   definition?: string;
+  translation?: string;
   translations?: Translations;
   example?: string;
   exampleTranslations?: Translations;
@@ -222,6 +224,9 @@ export interface IVocabItem {
   cefrLevel: string;
   masteryLevel: 'learning' | 'reviewing' | 'mastered';
   notes?: string;
+  dueAt?: string;
+  strength?: number;
+  isDue?: boolean;
   createdAt: string;
 }
 

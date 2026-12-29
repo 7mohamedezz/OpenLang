@@ -10,6 +10,7 @@ interface ReviewViewProps {
   onProgress: (progress: IEnrollment) => void;
   onDueChange: (dueCount: number) => void;
   onGoToRoadmap: () => void;
+  onGoToVocab?: () => void;
 }
 
 export const ReviewView: React.FC<ReviewViewProps> = ({
@@ -17,9 +18,11 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
   nativeLanguage,
   onProgress,
   onDueChange,
-  onGoToRoadmap
+  onGoToRoadmap,
+  onGoToVocab
 }) => {
   const [items, setItems] = useState<IReviewItem[]>([]);
+  const [dueTotal, setDueTotal] = useState(0);
   const [trackedCount, setTrackedCount] = useState(0);
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -34,6 +37,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
     try {
       const data = await fetchReview(language);
       setItems(data.items);
+      setDueTotal(data.dueCount);
       setTrackedCount(data.trackedCount);
       setIndex(0);
       setGoodCount(0);
@@ -62,7 +66,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
       const remaining = index + 1;
       setIndex(remaining);
       setRevealed(false);
-      onDueChange(Math.max(0, items.length - remaining));
+      onDueChange(Math.max(0, dueTotal - remaining));
       speechService.playAudioChime(correct ? 'correct' : 'click');
     } catch (e: any) {
       setError(e.message || 'Could not save this review.');
@@ -117,18 +121,25 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                 ? `You cleared ${items.length} ${items.length === 1 ? 'card' : 'cards'} (${goodCount} recalled). Come back when more words are due.`
                 : trackedCount > 0
                   ? 'All tracked words are scheduled for later. Your tutor still remembers them during conversations.'
-                  : 'Add words to review from a lesson’s vocabulary step, then practise them here.'}
+                  : 'Add words from a lesson’s vocabulary step, save them during AI chats, or add custom words in your vocabulary bank to practise them here.'}
             </p>
           </div>
         </div>
-        <button type="button" className="btn-primary" onClick={onGoToRoadmap}>
-          Go to lessons <ArrowRight size={15} aria-hidden="true" />
-        </button>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button type="button" className="btn-primary" onClick={onGoToRoadmap}>
+            Go to lessons <ArrowRight size={15} aria-hidden="true" />
+          </button>
+          {onGoToVocab && (
+            <button type="button" className="btn-secondary" onClick={onGoToVocab}>
+              Open vocabulary bank
+            </button>
+          )}
+        </div>
       </div>
     );
   }
 
-  const translation = current.translations?.[nativeLanguage];
+  const translation = current.translations?.[nativeLanguage] || current.translation;
   const strengthPct = Math.round((current.strength ?? 0) * 100);
   const memoryLabel = !current.attempts
     ? 'New'
@@ -143,7 +154,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
       <div className="page-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
         <div style={{ flex: 1 }}>
           <div className="kicker">
-            Review · {index + 1} of {items.length}{trackedCount > 0 ? ` · ${trackedCount} in memory` : ''}
+            Review · {index + 1} of {items.length}{current.source === 'saved' ? ' · Saved word' : ''}{trackedCount > 0 ? ` · ${trackedCount} in memory` : ''}
           </div>
           <h1 className="page-title">{current.term}</h1>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>

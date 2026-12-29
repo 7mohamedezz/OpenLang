@@ -25,6 +25,7 @@ interface ChatViewProps {
   onLessonCompleted?: (lessonId: string) => void;
   onLessonClosed?: () => void;
   onRefreshProgress?: () => void;
+  onReviewUpdated?: () => void;
   onOpenSettings?: () => void;
 }
 
@@ -36,6 +37,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onLessonCompleted,
   onLessonClosed,
   onRefreshProgress,
+  onReviewUpdated,
   onOpenSettings
 }) => {
   const [messages, setMessages] = useState<IChatMessage[]>([]);
@@ -197,6 +199,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       });
       speechService.playAudioChime('success');
       setSavedWords(prev => new Set(prev).add(word));
+      if (onReviewUpdated) onReviewUpdated();
     } catch (e) {
       console.error('Failed to save vocab:', e);
     }

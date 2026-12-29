@@ -5,24 +5,30 @@ import {
   Trash2, 
   Plus, 
   CheckCircle2, 
-  Search
+  Search,
+  Repeat
 } from 'lucide-react';
 import { IVocabItem, CEFR } from '../types';
-import { fetchVocab, addVocab, updateVocabMastery, deleteVocab } from '../services/api';
+import { fetchVocabBank, addVocab, updateVocabMastery, deleteVocab } from '../services/api';
 import { speechService } from '../services/speech';
 
 interface VocabBankViewProps {
   currentLevel: CEFR;
   language: string;
   onRefreshProgress?: () => void;
+  onReviewUpdated?: () => void;
+  onOpenReview?: () => void;
 }
 
 export const VocabBankView: React.FC<VocabBankViewProps> = ({
   currentLevel,
   language,
-  onRefreshProgress
+  onRefreshProgress,
+  onReviewUpdated,
+  onOpenReview
 }) => {
   const [items, setItems] = useState<IVocabItem[]>([]);
+  const [savedDueCount, setSavedDueCount] = useState(0);
   const [filterLevel, setFilterLevel] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -32,8 +38,9 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
 
   const loadVocab = async () => {
     try {
-      const data = await fetchVocab(language);
-      setItems(data);
+      const data = await fetchVocabBank(language);
+      setItems(data.items);
+      setSavedDueCount(data.dueCount);
     } catch (e) {
       console.error(e);
     }
@@ -69,9 +76,14 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
   };
 
   const handleDelete = async (id: string) => {
+    const target = items.find(i => i._id === id);
     try {
       await deleteVocab(id);
       setItems(prev => prev.filter(i => i._id !== id));
+      if (target?.isDue) {
+        setSavedDueCount(prev => Math.max(0, prev - 1));
+      }
+      if (onReviewUpdated) onReviewUpdated();
     } catch (e) {
       console.error(e);
     }
@@ -89,11 +101,18 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
         exampleSentence: newEx.trim(),
         cefrLevel: currentLevel
       });
-      setItems(prev => [item, ...prev]);
+      const alreadyExisted = items.some(i => i._id === item._id);
+      setItems(prev => (
+        alreadyExisted ? prev.map(i => i._id === item._id ? item : i) : [item, ...prev]
+      ));
+      if (!alreadyExisted && item.isDue) {
+        setSavedDueCount(prev => prev + 1);
+      }
       setNewWord('');
       setNewDef('');
       setNewEx('');
       setShowAddModal(false);
+      if (onReviewUpdated) onReviewUpdated();
       if (onRefreshProgress) onRefreshProgress();
     } catch (e) {
       console.error(e);
@@ -117,16 +136,26 @@ export const VocabBankView: React.FC<VocabBankViewProps> = ({
     <div className="page">
       <div className="page-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 16 }}>
         <div>
-          <div className="kicker">Vocabulary</div>
+          <div className="kicker">
+            Vocabulary{items.length > 0 ? ` · ${savedDueCount} ${savedDueCount === 1 ? 'word' : 'words'} due for review` : ''}
+          </div>
           <h1 className="page-title">Your word list</h1>
           <p className="page-lede">
-            Words you saved while talking, plus anything you add yourself. Mark each one as you move from learning to mastered.
+            Words you saved while talking, plus anything you add yourself. Every saved word is scheduled for spaced repetition in Review, and you can override its mastery stage anytime.
           </p>
         </div>
 
-        <button onClick={() => setShowAddModal(true)} className="btn-primary">
-          <Plus size={16} /> Add a word
-        </button>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          {onOpenReview && (
+            <button type="button" onClick={onOpenReview} className="btn-secondary">
+              <Repeat size={15} aria-hidden="true" />
+              Practice due words{savedDueCount > 0 ? ` (${savedDueCount})` : ''}
+            </button>
+          )}
+          <button type="button" onClick={() => setShowAddModal(true)} className="btn-primary">
+            <Plus size={16} aria-hidden="true" /> Add a word
+          </button>
+        </div>
       </div>
 
       {/* Filters */}
