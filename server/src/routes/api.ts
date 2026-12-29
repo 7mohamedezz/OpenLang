@@ -21,7 +21,7 @@ import { CEFR_LEVELS, Course, LearningModes, Lesson, VocabEntry } from '../conte
 import { compactConversationSummary, filterChatModels, generateAITutorResponse, testAIConnection } from '../services/aiService';
 import { formatMemoryForPrompt, getLearnerMemorySummary } from '../services/memoryService';
 import { newSrsState, scheduleReview } from '../services/srs';
-import { gradeExercise } from '../services/grading';
+import { evaluateSpeech, gradeExercise } from '../services/grading';
 
 export const apiRouter = Router();
 
@@ -373,7 +373,10 @@ apiRouter.post('/courses/:lang/lessons/:lessonId/exercises/:exerciseId/check', h
     return;
   }
 
-  const correct = gradeExercise(exercise, answer);
+  const speechFeedback = exercise.type === 'speak'
+    ? evaluateSpeech(exercise.targetText, answer)
+    : undefined;
+  const correct = speechFeedback ? speechFeedback.correct : gradeExercise(exercise, answer);
   const result = await recordItemResult(
     res.locals.userId as string,
     course.language,
@@ -387,6 +390,7 @@ apiRouter.post('/courses/:lang/lessons/:lessonId/exercises/:exerciseId/check', h
     correct,
     xpAwarded: result.xpAwarded,
     explanation: 'explanation' in exercise ? exercise.explanation : undefined,
+    speechFeedback,
     progress: result.enrollment
   });
 }));

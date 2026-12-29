@@ -43,6 +43,20 @@ export interface IGrammarPoint {
   commonMistakes?: string[];
 }
 
+export interface ISpeechWordMatch {
+  word: string;
+  matched: boolean;
+}
+
+export interface ISpeechFeedback {
+  correct: boolean;
+  score: number;
+  matchedCount: number;
+  totalCount: number;
+  transcript: string;
+  words: ISpeechWordMatch[];
+}
+
 export type IExercise =
   | { id: string; type: 'multiple-choice'; prompt: string; options: string[]; answerIndex: number; explanation: string }
   | { id: string; type: 'fill-blank'; prompt: string; answers: string[]; explanation: string }
