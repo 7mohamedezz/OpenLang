@@ -8,7 +8,7 @@ import {
   Scale,
   RotateCcw
 } from 'lucide-react';
-import { IDebateTopic, IChatMessage, CEFR, IThreadSummary } from '../types';
+import { IDebateTopic, IChatMessage, CEFR, IThreadSummary, IEnrollment } from '../types';
 import { getErrorMessage, sendChatMessage, fetchThread, fetchThreadSummaries, saveThread, clearThread } from '../services/api';
 import { speechService } from '../services/speech';
 
@@ -16,7 +16,7 @@ interface DebatesViewProps {
   debates: IDebateTopic[];
   currentLevel: CEFR;
   language: string;
-  onRefreshProgress?: () => void;
+  onProgressUpdate?: (progress: IEnrollment) => void;
   onOpenSettings?: () => void;
 }
 
@@ -24,7 +24,7 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
   debates,
   currentLevel,
   language,
-  onRefreshProgress,
+  onProgressUpdate,
   onOpenSettings
 }) => {
   const [activeDebate, setActiveDebate] = useState<IDebateTopic | null>(null);
@@ -160,7 +160,7 @@ export const DebatesView: React.FC<DebatesViewProps> = ({
 
       speechService.speakAuto(response.reply);
 
-      if (onRefreshProgress) onRefreshProgress();
+      if (response.progress) onProgressUpdate?.(response.progress);
     } catch (e) {
       console.error(e);
       setRequestError(getErrorMessage(e, 'No reply from the AI provider. Check your AI settings and try again.'));

@@ -166,6 +166,31 @@ const SETTINGS_FIELDS = [
   'autoPlayVoice', 'soundEffects', 'speechInputMode', 'dailyGoalMinutes'
 ] as const;
 
+export function resolveBootstrapLanguage(
+  langOverride?: string,
+  storedLanguage?: string,
+  availableLanguages: Language[] = LANGUAGES
+): string {
+  for (const candidate of [langOverride, storedLanguage, availableLanguages[0]?.code, DEFAULT_LANGUAGE]) {
+    if (candidate && availableLanguages.some(language => language.code === candidate)) {
+      return candidate;
+    }
+  }
+  return DEFAULT_LANGUAGE;
+}
+
+function buildModesPayload(course: Course | undefined) {
+  const modes = course?.modes ?? emptyModes();
+  return {
+    supported: Boolean(course?.modes),
+    scenarios: modes.scenarios,
+    characters: modes.characters,
+    debates: modes.debates,
+    callContacts: modes.callContacts,
+    sentenceExercises: modes.sentenceExercises
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Public metadata
 // ---------------------------------------------------------------------------
@@ -175,6 +200,47 @@ apiRouter.get('/languages', (_req: Request, res: Response): void => {
 });
 
 apiRouter.use(requireUserId);
+
+// ---------------------------------------------------------------------------
+// Bootstrap (single round-trip session initialization)
+// ---------------------------------------------------------------------------
+
+apiRouter.get('/bootstrap', handle(async (req, res) => {
+  const userId = res.locals.userId as string;
+  const langQuery = typeof req.query.lang === 'string' ? req.query.lang : undefined;
+  const settingsDoc = await getOrCreateSettings(userId);
+  const settings = normalizeSettings(settingsDoc.toObject());
+  const activeLanguage = resolveBootstrapLanguage(langQuery, settings.activeLanguage, LANGUAGES);
+  const course = getCourse(activeLanguage);
+
+  const [progress, dueCount, solvedItems] = await Promise.all([
+    getOrCreateEnrollment(userId, activeLanguage),
+    ItemProgress.countDocuments({
+      userId,
+      language: activeLanguage,
+      kind: 'vocab',
+      dueAt: { $lte: new Date() }
+    }),
+    ItemProgress.find({
+      userId,
+      language: activeLanguage,
+      kind: 'exercise',
+      correct: { $gt: 0 }
+    }).select('itemId').lean()
+  ]);
+
+  res.json({
+    success: true,
+    activeLanguage,
+    languages: LANGUAGES,
+    nativeLanguages: NATIVE_LANGUAGES,
+    settings,
+    progress,
+    modes: buildModesPayload(course),
+    dueCount,
+    solvedExerciseIds: solvedItems.map(item => item.itemId)
+  });
+}));
 
 // ---------------------------------------------------------------------------
 // Courses
@@ -579,8 +645,10 @@ apiRouter.post('/chat', handle(async (req, res) => {
 
   res.json({
     success: true,
+    progress: enrollment,
     data: {
       ...aiResult,
+      progress: enrollment,
       userProgress: {
         xp: enrollment.xp,
         cefrLevel: enrollment.cefrLevel,
@@ -622,7 +690,8 @@ apiRouter.post('/vocab', handle(async (req, res) => {
   const userId = res.locals.userId as string;
   const existing = await VocabItem.findOne({ userId, language, word: word.trim() });
   if (existing) {
-    res.json({ success: true, item: existing });
+    const enrollment = await getOrCreateEnrollment(userId, language);
+    res.json({ success: true, item: existing, progress: enrollment });
     return;
   }
 
@@ -641,7 +710,7 @@ apiRouter.post('/vocab', handle(async (req, res) => {
   enrollment.wordsLearned += 1;
   touchStreak(enrollment);
   await enrollment.save();
-  res.json({ success: true, item });
+  res.json({ success: true, item, progress: enrollment });
 }));
 
 apiRouter.patch('/vocab/:id/mastery', handle(async (req, res) => {

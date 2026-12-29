@@ -1,31 +1,16 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useCallback, useRef, useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
-import { 
-  fetchLanguages,
-  fetchCourse, 
-  fetchProgress, 
-  fetchModes, 
-  fetchReview,
-  fetchSolvedItems,
-  fetchSettings,
+import {
   saveSettings,
-  completeLesson, 
+  completeLesson,
   setCEFRLevel,
   recordAttempt
 } from './services/api';
-import { 
-  ICEFRLevel, 
-  IEnrollment, 
-  ILesson, 
-  CEFR,
-  ILanguage,
-  INativeLanguage,
-  IRoleplayScenario, 
-  ICharacter, 
-  IDebateTopic, 
-  ICallContact, 
-  ISentenceExercise 
+import {
+  ILesson,
+  CEFR
 } from './types';
+import { useLearningSession, variantFor } from './hooks/useLearningSession';
 import { Navbar, MODE_TABS } from './components/Navbar';
 import { RoadmapView } from './components/RoadmapView';
 import { ReviewView } from './components/ReviewView';
@@ -42,37 +27,40 @@ import { SettingsProfileView } from './components/SettingsProfileView';
 import { speechService } from './services/speech';
 import { getVoiceRuntimeStatus } from './services/voice';
 
-function pickLanguage(override: string | undefined, stored: string | undefined, list: ILanguage[]): string {
-  for (const candidate of [override, stored, list[0]?.code, 'en']) {
-    if (candidate && list.some(language => language.code === candidate)) return candidate;
-  }
-  return 'en';
-}
-
-// Keep the learner's chosen voice only when the course supports it.
-function variantFor(language: ILanguage | undefined, preferred: string | undefined): string | undefined {
-  if (!language) return preferred;
-  return language.variants.some(variant => variant.code === preferred) ? preferred : language.defaultVariant;
-}
-
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>('roadmap');
-  const [languages, setLanguages] = useState<ILanguage[]>([]);
-  const [activeLanguage, setActiveLanguage] = useState<string>('en');
-  const [roadmapLevels, setRoadmapLevels] = useState<ICEFRLevel[]>([]);
-  const [progress, setProgress] = useState<IEnrollment | null>(null);
   const [selectedLesson, setSelectedLesson] = useState<ILesson | null>(null);
-  const [nativeLanguage, setNativeLanguage] = useState<string>('es');
-  const [nativeLanguages, setNativeLanguages] = useState<INativeLanguage[]>([]);
-  const [dueCount, setDueCount] = useState(0);
-  const [supportsModes, setSupportsModes] = useState(true);
-  const [loadError, setLoadError] = useState('');
   const [voiceNotice, setVoiceNotice] = useState('');
   const voiceNoticeTimer = useRef<number | undefined>(undefined);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     if (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark') return 'dark';
     return 'light';
   });
+
+  const {
+    languages,
+    nativeLanguages,
+    activeLanguage,
+    setActiveLanguage,
+    roadmapLevels,
+    progress,
+    setProgress,
+    nativeLanguage,
+    dueCount,
+    setDueCount,
+    supportsModes,
+    loadError,
+    scenarios,
+    characters,
+    debates,
+    callContacts,
+    sentenceExercises,
+    solvedSentenceIds,
+    bootstrap,
+    applyProgress,
+    refreshDueCount,
+    markExerciseSolved
+  } = useLearningSession();
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -87,21 +75,20 @@ export const App: React.FC = () => {
 
   const toggleTheme = () => setTheme(current => (current === 'dark' ? 'light' : 'dark'));
 
-  // Modes Data
-  const [scenarios, setScenarios] = useState<IRoleplayScenario[]>([]);
-  const [characters, setCharacters] = useState<ICharacter[]>([]);
-  const [debates, setDebates] = useState<IDebateTopic[]>([]);
-  const [callContacts, setCallContacts] = useState<ICallContact[]>([]);
-  const [sentenceExercises, setSentenceExercises] = useState<ISentenceExercise[]>([]);
-  const [solvedSentenceIds, setSolvedSentenceIds] = useState<string[]>([]);
-
   const activeLanguageInfo = languages.find(language => language.code === activeLanguage);
   const languageName = activeLanguageInfo?.name ?? 'English';
 
+  const handleBootstrap = useCallback(async (languageOverride?: string) => {
+    const result = await bootstrap(languageOverride);
+    if (result && !result.supported) {
+      setActiveTab(current => (MODE_TABS.has(current) ? 'roadmap' : current));
+    }
+  }, [bootstrap]);
+
   useEffect(() => {
-    void loadInitialData();
+    void handleBootstrap();
     void getVoiceRuntimeStatus();
-  }, []);
+  }, [handleBootstrap]);
 
   useEffect(() => {
     speechService.onNotice = (message: string) => {
@@ -114,49 +101,6 @@ export const App: React.FC = () => {
       window.clearTimeout(voiceNoticeTimer.current);
     };
   }, []);
-
-  const loadInitialData = async (languageOverride?: string) => {
-    setLoadError('');
-    try {
-      const [{ languages: languageList, nativeLanguages: nativeLanguageList }, settingsData] = await Promise.all([
-        fetchLanguages(),
-        fetchSettings()
-      ]);
-      const languageCode = pickLanguage(languageOverride, settingsData.activeLanguage, languageList);
-      const languageInfo = languageList.find(language => language.code === languageCode);
-
-      const [courseData, progressData, modesData, reviewData, solvedItems] = await Promise.all([
-        fetchCourse(languageCode),
-        fetchProgress(languageCode),
-        fetchModes(languageCode),
-        fetchReview(languageCode),
-        fetchSolvedItems(languageCode, 'exercise')
-      ]);
-
-      speechService.applySettings(settingsData);
-      speechService.setLanguage(languageCode, variantFor(languageInfo, settingsData.voiceVariant));
-
-      setLanguages(languageList);
-      setNativeLanguages(nativeLanguageList);
-      setActiveLanguage(languageCode);
-      setRoadmapLevels(courseData.levels);
-      setProgress(progressData);
-      setNativeLanguage(settingsData.nativeLanguage || 'es');
-      setDueCount(reviewData.dueCount);
-      setSolvedSentenceIds(solvedItems.filter(id => modesData.sentenceExercises.some(exercise => exercise.id === id)));
-      setSupportsModes(modesData.supported);
-      setActiveTab(current => (!modesData.supported && MODE_TABS.has(current) ? 'roadmap' : current));
-
-      setScenarios(modesData.scenarios);
-      setCharacters(modesData.characters);
-      setDebates(modesData.debates);
-      setCallContacts(modesData.callContacts);
-      setSentenceExercises(modesData.sentenceExercises);
-    } catch (err) {
-      console.error('Failed to load initial platform data:', err);
-      setLoadError(err instanceof Error ? err.message : 'Could not reach the OpenLang server.');
-    }
-  };
 
   const handleLanguageChange = async (code: string) => {
     const language = languages.find(item => item.code === code);
@@ -171,7 +115,7 @@ export const App: React.FC = () => {
 
     try {
       await saveSettings({ activeLanguage: code, voiceVariant: variant });
-      await loadInitialData(code);
+      await handleBootstrap(code);
     } catch (e) {
       console.error('Failed to switch language:', e);
     }
@@ -209,7 +153,7 @@ export const App: React.FC = () => {
   const handleLessonCompleted = async (lessonId: string) => {
     try {
       const updated = await completeLesson(activeLanguage, lessonId);
-      setProgress(updated);
+      applyProgress(updated);
       confetti({
         particleCount: 100,
         spread: 70,
@@ -224,8 +168,8 @@ export const App: React.FC = () => {
   const handleAttempt = async (itemId: string, correct: boolean) => {
     try {
       const result = await recordAttempt({ language: activeLanguage, kind: 'exercise', itemId, correct });
-      setProgress(result.progress);
-      if (correct) setSolvedSentenceIds(current => current.includes(itemId) ? current : [...current, itemId]);
+      applyProgress(result.progress);
+      if (correct) markExerciseSolved(itemId);
       if (correct) {
         confetti({
           particleCount: 40,
@@ -235,15 +179,6 @@ export const App: React.FC = () => {
       }
     } catch (e) {
       console.error(e);
-    }
-  };
-
-  const refreshDueCount = async () => {
-    try {
-      const reviewData = await fetchReview(activeLanguage);
-      setDueCount(reviewData.dueCount);
-    } catch {
-      // Ignore background refresh errors.
     }
   };
 
@@ -276,7 +211,7 @@ export const App: React.FC = () => {
                   The app could not reach its API server ({loadError}). Make sure the server is running, then try again.
                 </p>
               </div>
-              <button type="button" className="btn-primary" onClick={() => void loadInitialData()}>
+              <button type="button" className="btn-primary" onClick={() => void handleBootstrap()}>
                 Try again
               </button>
             </div>
@@ -301,7 +236,7 @@ export const App: React.FC = () => {
             lesson={selectedLesson}
             language={activeLanguage}
             nativeLanguage={nativeLanguage}
-            onProgress={setProgress}
+            onProgress={applyProgress}
             onComplete={handleLessonCompleted}
             onReviewUpdated={refreshDueCount}
             onPractiseWithTutor={handlePractiseWithTutor}
@@ -316,7 +251,7 @@ export const App: React.FC = () => {
           <ReviewView
             language={activeLanguage}
             nativeLanguage={nativeLanguage}
-            onProgress={setProgress}
+            onProgress={applyProgress}
             onDueChange={setDueCount}
             onGoToRoadmap={() => setActiveTab('roadmap')}
           />
@@ -330,7 +265,7 @@ export const App: React.FC = () => {
             languageName={languageName}
             onLessonCompleted={handleLessonCompleted}
             onLessonClosed={() => setSelectedLesson(null)}
-            onRefreshProgress={loadInitialData}
+            onProgressUpdate={applyProgress}
             onOpenSettings={() => setActiveTab('settings')}
           />
         )}
@@ -340,7 +275,7 @@ export const App: React.FC = () => {
             scenarios={scenarios}
             currentLevel={progress?.cefrLevel || 'A1'}
             language={activeLanguage}
-            onRefreshProgress={loadInitialData}
+            onProgressUpdate={applyProgress}
             onOpenSettings={() => setActiveTab('settings')}
           />
         )}
@@ -350,7 +285,7 @@ export const App: React.FC = () => {
             characters={characters}
             currentLevel={progress?.cefrLevel || 'A1'}
             language={activeLanguage}
-            onRefreshProgress={loadInitialData}
+            onProgressUpdate={applyProgress}
             onOpenSettings={() => setActiveTab('settings')}
           />
         )}
@@ -360,7 +295,7 @@ export const App: React.FC = () => {
             debates={debates}
             currentLevel={progress?.cefrLevel || 'A1'}
             language={activeLanguage}
-            onRefreshProgress={loadInitialData}
+            onProgressUpdate={applyProgress}
             onOpenSettings={() => setActiveTab('settings')}
           />
         )}
@@ -369,7 +304,7 @@ export const App: React.FC = () => {
           <CallView
             contacts={callContacts}
             currentLevel={progress?.cefrLevel || 'A1'}
-            onRefreshProgress={loadInitialData}
+            onProgressUpdate={applyProgress}
             onOpenSettings={() => setActiveTab('settings')}
           />
         )}
@@ -387,7 +322,7 @@ export const App: React.FC = () => {
           <VocabBankView
             currentLevel={progress?.cefrLevel || 'A1'}
             language={activeLanguage}
-            onRefreshProgress={loadInitialData}
+            onProgressUpdate={applyProgress}
           />
         )}
 
@@ -400,7 +335,7 @@ export const App: React.FC = () => {
             progress={progress}
             language={activeLanguageInfo}
             nativeLanguages={nativeLanguages}
-            onRefreshProgress={loadInitialData}
+            onRefreshProgress={() => void handleBootstrap()}
             onSelectLevel={handleLevelChange}
           />
         )}

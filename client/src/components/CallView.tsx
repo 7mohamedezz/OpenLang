@@ -8,7 +8,7 @@ import {
   VolumeX, 
   Award
 } from 'lucide-react';
-import { ICallContact, CEFR } from '../types';
+import { ICallContact, CEFR, IEnrollment } from '../types';
 import { getErrorMessage, sendChatMessage } from '../services/api';
 import { speechService } from '../services/speech';
 import { IconFromName } from './IconFromName';
@@ -16,14 +16,14 @@ import { IconFromName } from './IconFromName';
 interface CallViewProps {
   contacts: ICallContact[];
   currentLevel: CEFR;
-  onRefreshProgress?: () => void;
+  onProgressUpdate?: (progress: IEnrollment) => void;
   onOpenSettings?: () => void;
 }
 
 export const CallView: React.FC<CallViewProps> = ({
   contacts,
   currentLevel,
-  onRefreshProgress,
+  onProgressUpdate,
   onOpenSettings
 }) => {
   const [activeContact, setActiveContact] = useState<ICallContact | null>(null);
@@ -107,6 +107,7 @@ export const CallView: React.FC<CallViewProps> = ({
         contextId: contact.id
       });
 
+      if (response.progress) onProgressUpdate?.(response.progress);
       if (!isCallActive.current) return;
       setTranscriptLog(prev => [...prev, { speaker: contact.name, text: response.reply }]);
       setIsPartnerSpeaking(true);
@@ -134,7 +135,6 @@ export const CallView: React.FC<CallViewProps> = ({
     speechService.stopListening();
     speechService.stopSpeaking();
     setCallState('ended');
-    if (onRefreshProgress) onRefreshProgress();
   };
 
   const toggleMute = () => {

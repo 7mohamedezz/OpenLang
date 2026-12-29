@@ -11,7 +11,7 @@ import {
   Plus,
   Trash2
 } from 'lucide-react';
-import { ICharacter, IChatMessage, CEFR, IThreadSummary } from '../types';
+import { ICharacter, IChatMessage, CEFR, IThreadSummary, IEnrollment } from '../types';
 import {
   getErrorMessage,
   sendChatMessage,
@@ -45,7 +45,7 @@ interface CharactersViewProps {
   characters: ICharacter[];
   currentLevel: CEFR;
   language: string;
-  onRefreshProgress?: () => void;
+  onProgressUpdate?: (progress: IEnrollment) => void;
   onOpenSettings?: () => void;
 }
 
@@ -53,7 +53,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
   characters,
   currentLevel,
   language,
-  onRefreshProgress,
+  onProgressUpdate,
   onOpenSettings
 }) => {
   const [activeChar, setActiveChar] = useState<ICharacter | null>(null);
@@ -246,7 +246,7 @@ export const CharactersView: React.FC<CharactersViewProps> = ({
 
       speechService.speakAuto(response.reply);
 
-      if (onRefreshProgress) onRefreshProgress();
+      if (response.progress) onProgressUpdate?.(response.progress);
     } catch (e) {
       console.error(e);
       setRequestError(getErrorMessage(e, 'No reply from the AI provider. Check your AI settings and try again.'));
